@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["telethon>=1.36"]
+# dependencies = ["telethon>=1.46"]
 # ///
 """One-time Telegram login for the inbox agent. Run it yourself in a terminal:
 

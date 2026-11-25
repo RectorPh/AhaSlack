@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["telethon>=1.36", "fastapi>=0.110", "uvicorn>=0.29", "claude-agent-sdk>=0.2"]
+# dependencies = ["telethon>=1.46", "fastapi>=0.110", "uvicorn>=0.29", "claude-agent-sdk>=0.2"]
 # ///
 """Inbox Manager web app: a Slack-style page for your Telegram inbox.
 

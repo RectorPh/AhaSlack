@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["telethon>=1.36"]
+# dependencies = ["telethon>=1.46"]
 # ///
 """Read-only snapshot of your Telegram inbox, for the telegram-inbox skill.
 
