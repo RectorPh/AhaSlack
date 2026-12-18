@@ -1061,6 +1061,25 @@ function imageHtml(m) {
     <img loading="lazy" alt="" width="${w}" height="${h}" src="/api/media/${m.chat_id}/${m.id}"></div>`;
 }
 
+// A document (xlsx, pdf, zip...): a card like Slack's, click to download.
+const FILE_ICON = { xlsx: "📊", xls: "📊", csv: "📊", pdf: "📕", doc: "📝", docx: "📝", ppt: "📽", pptx: "📽",
+  zip: "🗜", rar: "🗜", "7z": "🗜", mp3: "🎵", m4a: "🎵", ogg: "🎵", wav: "🎵", txt: "📄", json: "📄" };
+function fileSize(n) {
+  if (!n) return "";
+  const u = ["B", "KB", "MB", "GB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n < 10 && i ? n.toFixed(1) : Math.round(n)} ${u[i]}`;
+}
+function fileHtml(m) {
+  const f = m.file;
+  if (!f || m.chat_id == null) return "";
+  const ext = (f.name.split(".").pop() || "").toLowerCase();
+  const url = `/api/file/${m.chat_id}/${m.id}`;
+  return `<a class="file-att" href="${url}" download="${esc(f.name)}" title="Download ${esc(f.name)}">
+    <span class="fa-icon">${FILE_ICON[ext] || "📎"}</span><span class="fa-meta"><b>${esc(f.name)}</b>
+    <span class="sub">${esc([ext.toUpperCase(), fileSize(f.size)].filter(Boolean).join(" · "))}</span></span><span class="fa-dl">⤓</span></a>`;
+}
+
 // m: message dict from the server. prev: previous message (for grouping).
 function msgRow(m, prev, { actions = "", tag = "", cls = "", highlight = "", after = "", before = "" } = {}) {
   const person = m.out ? { peer: state.me.peer, photo: state.me.photo, name: state.me.name } : { peer: m.sender.peer, photo: m.sender.photo, name: m.sender.name };
@@ -1069,7 +1088,7 @@ function msgRow(m, prev, { actions = "", tag = "", cls = "", highlight = "", aft
   const time = esc(m.date.slice(11));
   const timeLink = m.link ? `<a class="when ext" href="${esc(m.link)}" target="_blank" rel="noopener" title="Open in Telegram">${time}</a>` : `<span class="when">${time}</span>`;
   const bar = actions ? `<div class="hover-bar">${actions}</div>` : "";
-  const img = imageHtml(m);
+  const img = imageHtml(m) + fileHtml(m);
   const edited = m.edited ? ` <span class="edited">(edited)</span>` : "";
   const text = (m.text || (!img && m.media)) ? `<div class="tg-text">${tgText(m.text, img ? null : m.media, highlight, m.ments, m.links)}${edited}</div>` : "";
   const reacts = (m.reactions || []).length ? `<div class="reacts">${m.reactions.map((r) =>

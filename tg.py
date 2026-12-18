@@ -211,6 +211,42 @@ async def download_image(client, chat: "Chat", msg_id: int, out_dir: Path) -> tu
     return path, mime
 
 
+def file_info(m) -> dict | None:
+    """A document the page can't show inline (xlsx, pdf, zip, audio...): name + size for a download card."""
+    doc = m.document
+    if not doc or m.sticker or m.gif or m.video or m.video_note or image_info(m):
+        return None
+    f = m.file
+    name = getattr(f, "name", None) or f"file{getattr(f, 'ext', '') or ''}"
+    return {"name": name, "size": f.size or 0, "mime": f.mime_type or "application/octet-stream"}
+
+
+MAX_FILE_BYTES = 200_000_000
+
+
+def safe_filename(name: str) -> str:
+    name = Path(name.replace("\\", "/")).name.strip().lstrip(".") or "file"
+    return "".join(ch for ch in name if ch >= " " and ch not in '<>:"/|?*')[:180] or "file"
+
+
+async def download_file(client, chat: "Chat", msg_id: int, out_dir: Path) -> tuple[Path, dict] | None:
+    """Fetch the document of one message to disk (cached), for the download card."""
+    folder = out_dir / f"{chat.id}_{msg_id}"
+    m = await client.get_messages(chat.entity, ids=msg_id)
+    info = file_info(m) if m else None
+    if not info or info["size"] > MAX_FILE_BYTES:
+        return None
+    path = folder / safe_filename(info["name"])
+    if not (path.exists() and path.stat().st_size == info["size"]):
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        tmp = path.with_name(path.name + ".part")
+        got = await client.download_media(m, file=str(tmp))
+        if not got:
+            return None
+        os.replace(got, path)
+    return path, info
+
+
 MIME_BY_EXT = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
                ".json": "application/json", ".webm": "video/webm",
                ".heic": "image/heic", ".bmp": "image/bmp"}
@@ -225,6 +261,7 @@ def to_dict(m, entity, tz, text_chars: int, mine_reply_ids: set[int] | frozenset
         "chat_id": utils.get_peer_id(entity),
         "topic_id": topic_of(m) if getattr(entity, "forum", False) else None,
         "image": image_info(m),
+        "file": file_info(m),
         "date": m.date.astimezone(tz).strftime("%Y-%m-%d %H:%M"),
         "ts": m.date.timestamp(),  # exact time (seconds), for thread rules
         "sender": sender_info(m, entity),

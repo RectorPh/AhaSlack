@@ -872,6 +872,29 @@ async def media(chat_id: int, msg_id: int):
     return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=604800"})
 
 
+FILES = tg.CACHE / "files"
+
+
+@app.get("/api/file/{chat_id}/{msg_id}")
+async def message_file(chat_id: int, msg_id: int, inline: bool = False):
+    """A message's document (xlsx, pdf, zip...), downloaded on first use and cached."""
+    c = inbox.chat_by_id(chat_id)
+    if not c:
+        raise HTTPException(404)
+    async with _media_gate:
+        try:
+            got = await tg.download_file(inbox.client, c, msg_id, FILES)
+        except Exception as exc:  # noqa: BLE001 - expired file reference, deleted message, ...
+            print(f"file {chat_id}/{msg_id} failed: {exc}", file=sys.stderr)
+            got = None
+    if not got:
+        raise HTTPException(404, "file not found or larger than 200 MB")
+    path, info = got
+    return FileResponse(path, media_type=info["mime"], filename=path.name,
+                        content_disposition_type="inline" if inline else "attachment",
+                        headers={"Cache-Control": "private, max-age=604800"})
+
+
 @app.get("/api/prefs")
 async def get_prefs():
     return {"shortcuts": inbox.shortcuts, "ui": inbox.ui}
