@@ -105,8 +105,9 @@ a:hover { text-decoration: underline; }
 /* avatars and names that open a profile card */
 .msg > .av, .msg .who, .rail-me .av, .fwd-head .av, #ch-title .av, .details-body .top .av { cursor: pointer; }
 .msg .who:hover { text-decoration: underline; }
-.modal.profile { width: min(400px, 92vw); }
-.pf-photo { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; cursor: zoom-in; background: var(--overlay); }
+.modal.profile { width: min(400px, 92vw); max-height: 88vh; }
+#profile-body { overflow-y: auto; min-height: 0; }  /* the photo + details scroll inside the card when the window is short */
+.pf-photo { width: 100%; aspect-ratio: 1; max-height: 48vh; object-fit: cover; display: block; cursor: zoom-in; background: var(--overlay); flex: none; }
 .pf-photo.initials { display: grid; place-items: center; font-size: 96px; font-weight: 900; color: #fff; cursor: default; }
 .pf-body { padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
 .pf-name { font-size: 22px; font-weight: 900; margin: 0; }
