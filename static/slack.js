@@ -403,6 +403,7 @@ $("#folder-rail").addEventListener("click", (e) => { const b = e.target.closest(
 // ---------------------------------------------------------------- More (Ctrl+0) and Files (⌘⇧J)
 function openMore() {
   setView("more");
+  rememberPlace({ view: "more" });
   header(`<span class="hash">⋯</span><h1>More</h1><span class="topic">Everything else in this app</span>`);
   const tile = (icon, title, sub, act) => `<button class="more-tile" data-more-act="${act}"><span class="ico">${icon}</span><span><b>${title}</b><span class="sub">${sub}</span></span></button>`;
   $("#more-feed").innerHTML = `<div class="more-grid">
@@ -423,6 +424,7 @@ $("#more-feed")?.addEventListener("click", (e) => {
 });
 async function openFiles() {
   setView("files");
+  rememberPlace({ view: "files" });
   header(`<span class="hash">🗂</span><h1>Files</h1><span class="topic">Pictures this app has downloaded</span>`);
   const feed = $("#files-feed");
   feed.innerHTML = `<div class="loading">Loading…</div>`;

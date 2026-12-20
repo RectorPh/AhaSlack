@@ -257,8 +257,7 @@ async function loadState() {
   if (!historyRendered) {
     historyRendered = true;
     renderHistory(state.history);
-    navigate({ view: "manager" });
-    openMsgLink();  // the app was opened from an AhaSlack message link
+    if (!openMsgLink()) restorePlace();  // a message link wins; otherwise reopen where you left off
   }
   clearTimeout(pollTimer);
   pollTimer = setTimeout(loadState, state.refreshing ? 4000 : 60000);
@@ -717,6 +716,25 @@ $("#unreads-feed").addEventListener("click", async (e) => {
 // ================================================================== navigation + history (Cmd+[ / Cmd+])
 const nav = { stack: [], index: -1 };
 function sameEntry(a, b) { return a && b && a.view === b.view && a.chatId === b.chatId && a.topic === b.topic && a.focus === b.focus && a.q === b.q && a.scope === b.scope; }
+// Where you left off, so a reload or a relaunch reopens it (like Slack). Kept per browser/app in localStorage.
+const LAST_PLACE = "ahaslack-last-place";
+function rememberPlace(entry) {
+  const { focus, thread, ...place } = entry;  // reopen the chat where the read mode puts you, not at an old jump target
+  if (place.view !== "threadcheck") store(LAST_PLACE, place);
+}
+function rememberThread(rootId) {  // the open thread pane, or null when it closes
+  const place = store(LAST_PLACE);
+  if (place?.view !== "chat" || place.chatId !== currentChat) return;
+  if (rootId == null) delete place.thread; else place.thread = rootId;
+  store(LAST_PLACE, place);
+}
+function restorePlace() {
+  const place = store(LAST_PLACE);
+  if (place?.view === "more") return openMore();
+  if (place?.view === "files") return openFiles();
+  if (!place?.view || !["chat", "search", "mentions", "unreads", "threads", "manager"].includes(place.view)) return navigate({ view: "manager" });
+  navigate(place);  // a chat entry with .thread also reopens that thread pane (threads.js openChat)
+}
 function navigate(entry, push = true) {
   if (push && !sameEntry(nav.stack[nav.index], entry)) {
     nav.stack = nav.stack.slice(0, nav.index + 1);
@@ -725,6 +743,7 @@ function navigate(entry, push = true) {
   }
   $("#nav-back").disabled = nav.index <= 0;
   $("#nav-fwd").disabled = nav.index >= nav.stack.length - 1;
+  rememberPlace(entry);
   if (entry.view === "chat") openChat(entry.chatId, { focus: entry.focus, topic: entry.topic, thread: entry.thread });
   else if (entry.view === "search") runSearch(entry.q, entry.scope);
   else { setView(entry.view); if (entry.view === "mentions") loadMentions(); if (entry.view === "unreads") loadUnreads(); if (entry.view === "threads") loadThreads(); }

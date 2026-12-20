@@ -66,6 +66,7 @@ async function openThread(msgId, { focus = null, reply = false } = {}) {
     replies: local?.replies ? [...local.replies] : [], target: null, focus: focus ?? (msgId !== rootId ? msgId : null), loading: true };
   $("#pane").hidden = false;
   showPaneMode("thread");
+  rememberThread(rootId);  // a reload reopens this thread too
   mountManager();
   const c = chatById(chatId);
   const t = currentTopic ? topicById(chatId, currentTopic) : null;
@@ -87,7 +88,7 @@ async function openThread(msgId, { focus = null, reply = false } = {}) {
   renderThread();
   if (data.following && data.unread) markThreadRead(chatId, data.root.id);
 }
-function closeThread() { threadView = null; }
+function closeThread() { if (threadView) rememberThread(null); threadView = null; }
 
 function renderThread() {
   const tv = threadView;
