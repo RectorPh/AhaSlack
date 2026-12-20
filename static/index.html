@@ -225,7 +225,7 @@
 <!-- Image viewer -->
 <div class="overlay lightbox" id="lightbox" hidden>
   <div class="lb-top"><div class="lb-meta" id="lb-meta"></div><div class="lb-actions" id="lb-actions"></div></div>
-  <img id="lb-img" alt="">
+  <div class="lb-stage" id="lb-stage"><img id="lb-img" alt="" draggable="false"></div>
 </div>
 <script>if (new URLSearchParams(location.search).has("demo")) document.write('<script src="/static/demo.js"><\/script>');</script>
 <script src="/static/app.js"></script>

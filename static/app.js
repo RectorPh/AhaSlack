@@ -1151,16 +1151,128 @@ document.addEventListener("click", (e) => {
   }
   const [chatId, msgId] = att.dataset.img.split(":");
   lbItem = { chatId, msgId, who: att.dataset.who || "", when: att.dataset.when || "", link: att.dataset.link };
-  $("#lb-img").src = `/api/media/${chatId}/${msgId}`;
   const c = chatById(Number(chatId));
-  $("#lb-meta").innerHTML = `<b>${esc(lbItem.who)}</b> · ${esc(c ? chatLabel(c) : "")} · ${esc(lbItem.when)}`;
-  $("#lb-actions").innerHTML = `<a href="/api/media/${chatId}/${msgId}" download="telegram-${chatId}-${msgId}">⤓ Download</a>
-    ${lbItem.link ? `<a class="ext" href="${esc(lbItem.link)}" target="_blank" rel="noopener">Open in Telegram ↗</a>` : ""}<button data-close>✕</button>`;
+  openLightbox(`/api/media/${chatId}/${msgId}`, `<b>${esc(lbItem.who)}</b> · ${esc(c ? chatLabel(c) : "")} · ${esc(lbItem.when)}`,
+    `<a href="/api/media/${chatId}/${msgId}" download="telegram-${chatId}-${msgId}">⤓ Download</a>
+    ${lbItem.link ? `<a class="ext" href="${esc(lbItem.link)}" target="_blank" rel="noopener">Open in Telegram ↗</a>` : ""}`);
+});
+
+// The viewer: opens fitted to the window; zoom with pinch / ⌘-scroll / + − / double-click, drag to pan,
+// 0 = fit, 1 = actual size, F = full screen. A click on the dark area (not a drag) closes it.
+const lb = { scale: 1, fit: 1, x: 0, y: 0, w: 0, h: 0, drag: null };
+function openLightbox(src, meta, actions) {
+  const img = $("#lb-img");
+  img.removeAttribute("style");
+  img.classList.add("loading");
+  img.onload = () => { img.classList.remove("loading"); lb.w = img.naturalWidth; lb.h = img.naturalHeight; lbFit(); };
+  img.src = src;
+  $("#lb-meta").innerHTML = meta;
+  $("#lb-actions").innerHTML = `<span class="lb-zoom"><button data-lbz="out" title="Zoom out (−)">−</button><button data-lbz="toggle" id="lb-pct" title="Fit ↔ actual size (0 / 1)">100%</button><button data-lbz="in" title="Zoom in (+)">+</button></span>
+    <button data-lbz="full" title="Full screen (F)">⛶ Full screen</button>${actions}<button data-close title="Close (Esc)">✕</button>`;
   $("#lightbox").hidden = false;
-});
+}
+function closeLightbox() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $("#lightbox").hidden = true;
+}
+function lbStage() { return $("#lb-stage").getBoundingClientRect(); }
+function lbApply() {
+  const img = $("#lb-img");
+  img.style.width = lb.w * lb.scale + "px";
+  img.style.height = lb.h * lb.scale + "px";
+  img.style.transform = `translate(${lb.x}px, ${lb.y}px)`;
+  img.classList.toggle("zoomed", lb.scale > lb.fit + 1e-6);
+  const p = $("#lb-pct");
+  if (p) p.textContent = Math.round(lb.scale * 100) + "%";
+}
+function lbClamp() {  // keep the picture on screen: centered when smaller than the stage, edges reachable when bigger
+  const s = lbStage(), w = lb.w * lb.scale, h = lb.h * lb.scale;
+  lb.x = w <= s.width ? (s.width - w) / 2 : Math.min(0, Math.max(s.width - w, lb.x));
+  lb.y = h <= s.height ? (s.height - h) / 2 : Math.min(0, Math.max(s.height - h, lb.y));
+}
+function lbFit() {
+  if (!lb.w) return;
+  const s = lbStage();
+  lb.fit = Math.min(1, s.width / lb.w, s.height / lb.h);
+  lb.scale = lb.fit;
+  lbClamp();
+  lbApply();
+}
+function lbZoomTo(scale, cx, cy) {  // zoom around a point of the stage (the cursor), like Preview
+  if (!lb.w) return;
+  const s = lbStage();
+  cx ??= s.width / 2; cy ??= s.height / 2;
+  scale = Math.max(lb.fit, Math.min(8, scale));
+  lb.x = cx - (cx - lb.x) * (scale / lb.scale);
+  lb.y = cy - (cy - lb.y) * (scale / lb.scale);
+  lb.scale = scale;
+  lbClamp();
+  lbApply();
+}
+function lbToggle(cx, cy) {  // fit ↔ actual size (or 2× when the picture is small anyway)
+  if (lb.scale > lb.fit + 1e-6) return lbFit();
+  lbZoomTo(lb.fit < 1 ? 1 : 2, cx, cy);
+}
+function lbFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else $("#lightbox").requestFullscreen?.().catch(() => toast("Full screen isn't available here", true));
+}
+document.addEventListener("fullscreenchange", () => { if (!$("#lightbox").hidden) setTimeout(lbFit, 60); });
+window.addEventListener("resize", () => { if (!$("#lightbox").hidden) lbFit(); });
 $("#lightbox").addEventListener("click", (e) => {
-  if (e.target.id === "lightbox" || e.target.closest("[data-close]")) $("#lightbox").hidden = true;
+  const z = e.target.closest("[data-lbz]")?.dataset.lbz;
+  if (z === "in") return lbZoomTo(lb.scale * 1.5);
+  if (z === "out") return lbZoomTo(lb.scale / 1.5);
+  if (z === "toggle") return lbToggle();
+  if (z === "full") return lbFullscreen();
+  if (e.target.closest("[data-close]")) return closeLightbox();
 });
+$("#lb-stage").addEventListener("wheel", (e) => {
+  if (!lb.w) return;
+  e.preventDefault();
+  const s = lbStage(), cx = e.clientX - s.left, cy = e.clientY - s.top;
+  const dz = Math.max(-50, Math.min(50, e.deltaY));  // a mouse notch is ~100: cap it so one notch is ~1.6×
+  if (e.ctrlKey || e.metaKey) return lbZoomTo(lb.scale * Math.exp(-dz * 0.01), cx, cy);  // trackpad pinch, ⌘-scroll
+  if (lb.scale <= lb.fit + 1e-6) return lbZoomTo(lb.scale * Math.exp(-dz * 0.004), cx, cy);  // mouse wheel at fit: zoom in
+  lb.x -= e.deltaX; lb.y -= e.deltaY;  // zoomed in: scroll pans
+  lbClamp(); lbApply();
+}, { passive: false });
+$("#lb-stage").addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  lb.drag = { sx: e.clientX, sy: e.clientY, x: lb.x, y: lb.y, moved: false, onImg: e.target.id === "lb-img" };
+});
+window.addEventListener("mousemove", (e) => {
+  const d = lb.drag;
+  if (!d) return;
+  if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 4) d.moved = true;
+  if (!d.moved) return;
+  lb.x = d.x + e.clientX - d.sx; lb.y = d.y + e.clientY - d.sy;
+  lbClamp(); lbApply();
+});
+window.addEventListener("mouseup", () => {
+  const d = lb.drag;
+  lb.drag = null;
+  clearTimeout(lb.closeTimer);
+  if (d && !d.moved && !d.onImg) lb.closeTimer = setTimeout(closeLightbox, 250);  // a plain click on the dark area
+});
+$("#lb-stage").addEventListener("dblclick", (e) => {
+  clearTimeout(lb.closeTimer);  // a double-click zooms; it is not two clicks that close
+  const s = lbStage();
+  lbToggle(e.clientX - s.left, e.clientY - s.top);
+});
+document.addEventListener("keydown", (e) => {  // viewer keys (Esc is handled with the other overlays)
+  if ($("#lightbox").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === "+" || k === "=") lbZoomTo(lb.scale * 1.5);
+  else if (k === "-" || k === "_") lbZoomTo(lb.scale / 1.5);
+  else if (k === "0") lbFit();
+  else if (k === "1") lbZoomTo(1);
+  else if (k === "f" || k === "F") lbFullscreen();
+  else return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
 
 // ================================================================== t.me links open inside the app
 function parseTgLink(href) {
@@ -2289,7 +2401,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.shiftKey) {  // close the topmost thing first, like Slack
     if (!$("#ctx-menu").hidden) { closeMenu(); return; }
     if (!$("#confirm").hidden) { confirmBox.cancel?.(); return; }
-    if (!$("#lightbox").hidden) { $("#lightbox").hidden = true; return; }
+    if (!$("#lightbox").hidden) { closeLightbox(); return; }
     if (!$("#switcher").hidden) { closeSwitcher(); return; }
     if (!$("#shortcuts").hidden) { closeShortcuts(); return; }
     if (!$("#details").hidden) { closeDetails(); return; }

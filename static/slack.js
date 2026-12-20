@@ -399,10 +399,8 @@ $("#profile").addEventListener("click", (e) => {
   const box = $("#profile-body");
   if (e.target.closest("[data-pf-zoom]")) {  // the photo, full size
     const src = e.target.closest("[data-pf-zoom]").dataset.big;
-    $("#lb-img").src = src;
-    $("#lb-meta").innerHTML = `<b>${esc(box.dataset.name || "")}</b> · profile photo`;
-    $("#lb-actions").innerHTML = `<a href="${esc(src)}" download="${esc((box.dataset.name || "photo").replace(/[^\w-]+/g, "_"))}.jpg">⤓ Download</a><button data-close>✕</button>`;
-    $("#lightbox").hidden = false;
+    openLightbox(src, `<b>${esc(box.dataset.name || "")}</b> · profile photo`,
+      `<a href="${esc(src)}" download="${esc((box.dataset.name || "photo").replace(/[^\w-]+/g, "_"))}.jpg">⤓ Download</a>`);
     return;
   }
   const a = e.target.closest("[data-pf]")?.dataset.pf;
