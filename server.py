@@ -725,6 +725,15 @@ async def chat_members(chat_id: int, q: str = "", limit: int = 12):
     return {"members": await tg.members(inbox.client, c, q.strip().lstrip("@"), min(limit, 30), recent)}
 
 
+@app.get("/api/chat/{chat_id}/reactions")
+async def chat_reactions(chat_id: int):
+    """Reactions Telegram accepts in this chat (the react picker offers only these)."""
+    c = inbox.chat_by_id(chat_id)
+    if not c:
+        raise HTTPException(404, "unknown chat")
+    return await _telegram(tg.reaction_choices(inbox.client, c, bool(getattr(inbox.me, "premium", False))), "list reactions")
+
+
 @app.get("/api/chat/{chat_id}/msg/{msg_id}/reactions")
 async def msg_reactions(chat_id: int, msg_id: int):
     """Who reacted to this message (right-click a reaction)."""

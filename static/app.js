@@ -147,6 +147,9 @@ function store(key, value) {  // per-browser conveniences only; the app works wi
   } catch { return null; }
 }
 
+// Telegram's reaction names skip the emoji variation selector (❤, not ❤️), which draws as a plain text glyph.
+// Show the color emoji; always send Telegram's own string.
+const emoShow = (e) => (/^\p{Extended_Pictographic}$/u.test(e) && !/\p{Emoji_Presentation}/u.test(e) ? e + "\uFE0F" : e);
 function autosize(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 200) + "px"; }
 // blocked(): return true to refuse a submit (the input keeps its text).
 function wireComposer(form, input, onSend, blocked = () => false) {
@@ -1122,7 +1125,7 @@ function msgRow(m, prev, { actions = "", tag = "", cls = "", highlight = "", aft
   const edited = m.edited ? ` <span class="edited">(edited)</span>` : "";
   const text = (m.text || (!img && m.media)) ? `<div class="tg-text">${tgText(m.text, img ? null : m.media, highlight, m.ments, m.links)}${edited}</div>` : "";
   const reacts = (m.reactions || []).length ? `<div class="reacts">${m.reactions.map((r) =>
-    `<button class="react-chip ${r.mine ? "mine" : ""}" data-emo="${esc(r.emoji)}" data-chat="${m.chat_id ?? ""}" data-msg="${m.id}" title="${r.mine ? "Remove your reaction" : "React with " + esc(r.emoji)}">${esc(r.emoji)} <b>${r.count}</b></button>`).join("")}</div>` : "";
+    `<button class="react-chip ${r.mine ? "mine" : ""}" data-emo="${esc(r.emoji)}" data-chat="${m.chat_id ?? ""}" data-msg="${m.id}" title="${r.mine ? "Remove your reaction" : "React with " + esc(r.emoji)}">${esc(emoShow(r.emoji))} <b>${r.count}</b></button>`).join("")}</div>` : "";
   const pin = m.pinned ? `<div class="pin-tag">📌 Pinned</div>` : "";
   // Forwarded: "Forwarded from X" and the original inside a quote bar, like Telegram and Slack
   const fw = m.fwd || (m.forwarded ? { name: "" } : null);

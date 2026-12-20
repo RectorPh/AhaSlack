@@ -4,7 +4,7 @@
 // the More and Files views, notes ("canvas") and snippets. Loaded after app.js and uses its globals.
 // Everything here runs only when the user presses a key or clicks; the manager agent can't reach it.
 
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🙏", "👏", "🎉", "😮", "😢", "✅", "👀", "💯"];
+const QUICK_REACTIONS = ["👍", "❤", "🔥", "🙏", "👏", "🎉", "😁", "😢", "👀", "💯", "🤣", "👌"];  // fallback only: all on Telegram's free list
 let lastSent = null;  // {chatId, msgId, at}: what ⌘Z in an empty message box unsends
 
 function needWrites() {
@@ -117,14 +117,33 @@ async function togglePin(m) {
 }
 
 // ---------------------------------------------------------------- react (R, ⌘⇧\)
-function reactPicker(m, anchor) {
+// Telegram only accepts its own reaction list (some need Premium), and a group admin can narrow it or turn
+// reactions off, so the picker asks the server what this chat allows (cached per chat for 10 minutes).
+const reactionCache = new Map();
+async function reactionChoices(chatId) {
+  const hit = reactionCache.get(chatId);
+  if (hit && Date.now() - hit.at < 600000) return hit.data;
+  try {
+    const data = await api(`/api/chat/${chatId}/reactions`);
+    reactionCache.set(chatId, { at: Date.now(), data });
+    return data;
+  } catch { return { quick: QUICK_REACTIONS, all: QUICK_REACTIONS, fallback: true }; }
+}
+async function reactPicker(m, anchor, expanded = false) {
   m = targetMessage(m);
   if (!m || !needWrites()) return;
+  const chatId = m.chat_id ?? currentChat;
+  const ch = await reactionChoices(chatId);
+  if (!ch.all.length) return toast("Reactions are turned off in this chat");
   const menu = $("#ctx-menu");
+  const grid = (list) => `<div class="emoji-grid">${list.map((e) => `<button class="emo" data-emo="${esc(e)}">${esc(emoShow(e))}</button>`).join("")}</div>`;
+  const more = ch.all.length > ch.quick.length;
   menu.innerHTML = `<div class="mh">React to ${esc(m.out ? "your message" : m.sender?.name || "message")}</div>
-    <div class="emoji-grid">${QUICK_REACTIONS.map((e) => `<button class="emo" data-emo="${e}">${e}</button>`).join("")}</div>
+    ${grid(ch.quick)}
+    ${expanded && more ? `<div class="sep"></div><div class="emoji-all">${grid(ch.all.filter((e) => !ch.quick.includes(e)))}</div>` : ""}
+    ${more && !expanded ? `<button class="mi" data-react-more>More reactions (${ch.all.length})${ch.limited ? " · this group's set" : ""}</button>` : ""}
     ${(m.reactions || []).some((r) => r.mine) ? `<div class="sep"></div><button class="mi" data-emo="">Remove my reaction</button>` : ""}`;
-  menu.dataset.react = `${m.chat_id ?? currentChat}:${m.id}`;
+  menu.dataset.react = `${chatId}:${m.id}`;
   const r = (anchor || rowOf(m.id) || $("#chat-feed")).getBoundingClientRect();
   menu.hidden = false;
   menu.style.left = Math.min(r.right - 300, window.innerWidth - menu.offsetWidth - 8) + "px";
@@ -133,6 +152,12 @@ function reactPicker(m, anchor) {
   reactTarget = m;
 }
 let reactTarget = null;
+$("#ctx-menu").addEventListener("click", (e) => {  // "More reactions": the same picker with the full list
+  if (!e.target.closest("[data-react-more]")) return;
+  e.stopImmediatePropagation();
+  const m = reactTarget;
+  reactPicker(m, rowOf(m.id), true);
+}, true);
 $("#ctx-menu").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-emo]");
   if (!b || !$("#ctx-menu").dataset.react) return;

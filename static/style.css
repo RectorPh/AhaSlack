@@ -499,6 +499,7 @@ kbd { font-family: inherit; font-size: 11.5px; border: 1px solid var(--line); bo
 .emoji-grid { display: grid; grid-template-columns: repeat(6, 36px); gap: 2px; padding: 4px 10px 6px; }
 .emoji-grid .emo { border: 0; background: none; font-size: 20px; border-radius: 6px; cursor: pointer; height: 34px; }
 .emoji-grid .emo:hover, .emoji-grid .emo:focus { background: var(--hover); outline: none; }
+.emoji-all { max-height: 220px; overflow-y: auto; }
 .ctx-menu .mi.danger { color: var(--new); }
 .ctx-menu .mi.danger:hover { background: var(--new); color: #fff; }
 .edit-box { margin: 4px 0; }

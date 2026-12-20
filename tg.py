@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import time
 import tomllib
 from telethon import TelegramClient, types, utils
 from telethon.sessions import SQLiteSession, StringSession
@@ -25,7 +26,7 @@ from telethon.tl.functions.messages import (GetDialogFiltersRequest, GetForumTop
                                             ReadDiscussionRequest, SendReactionRequest)
 from telethon.tl.functions.users import GetFullUserRequest
 from telethon.tl.functions.channels import GetFullChannelRequest
-from telethon.tl.functions.messages import GetFullChatRequest
+from telethon.tl.functions.messages import GetAvailableReactionsRequest, GetFullChatRequest, GetTopReactionsRequest
 
 import triage
 
@@ -870,6 +871,47 @@ async def set_pinned(client, chat: Chat, msg_id: int, pinned: bool) -> None:
         await client.pin_message(chat.entity, msg_id, notify=False)
     else:
         await client.unpin_message(chat.entity, msg_id)
+
+
+_REACTIONS: dict = {}  # Telegram's reaction list (changes rarely) and each chat's allowed set, cached
+
+
+async def reaction_choices(client, chat: Chat, premium: bool) -> dict:
+    """The reactions you can really use in this chat, like Telegram's picker: your top ones first, then all.
+
+    Telegram only takes its own reaction list (premium-only ones need Premium), and a group admin can narrow
+    it to a few or turn reactions off. Anything else is refused, so the app must not offer it.
+    """
+    now = time.time()
+    g = _REACTIONS.get("global")
+    if not g or now - g[0] > 6 * 3600:
+        av = await client(GetAvailableReactionsRequest(hash=0))
+        top = await client(GetTopReactionsRequest(limit=30, hash=0))
+        g = (now, [(r.reaction, r.premium) for r in av.reactions if not r.inactive],
+             [r.emoticon for r in getattr(top, "reactions", []) if isinstance(r, types.ReactionEmoji)])
+        _REACTIONS["global"] = g
+    _, everything, top = g
+    usable = [e for e, prem in everything if premium or not prem]
+    key = ("chat", chat.id)
+    c = _REACTIONS.get(key)
+    if not c or now - c[0] > 600:
+        allowed = None  # None = Telegram's whole list
+        e = chat.entity
+        if isinstance(e, (types.Channel, types.Chat)):
+            full = await (client(GetFullChannelRequest(e)) if isinstance(e, types.Channel) else client(GetFullChatRequest(e.id)))
+            ar = full.full_chat.available_reactions
+            if isinstance(ar, types.ChatReactionsSome):
+                allowed = [r.emoticon for r in ar.reactions if isinstance(r, types.ReactionEmoji)]
+            elif ar is None or isinstance(ar, types.ChatReactionsNone):
+                allowed = []
+        c = (now, allowed)
+        _REACTIONS[key] = c
+    allowed = c[1]
+    all_ = usable if allowed is None else [e for e in allowed if e in {x for x, _ in everything}]
+    ok = set(all_)
+    quick = [e for e in top if e in ok][:12]
+    quick += [e for e in all_ if e not in quick][: 12 - len(quick)]
+    return {"quick": quick, "all": all_, "limited": allowed is not None, "premium": premium}
 
 
 async def react(client, chat: Chat, msg_id: int, emoji: str | None) -> None:
