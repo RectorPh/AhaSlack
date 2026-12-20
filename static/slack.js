@@ -205,6 +205,23 @@ $("#ctx-menu").addEventListener("click", async (e) => {
   } catch (err) { toast(`Couldn't set the reminder: ${esc(err.message)}`, true); }
 }, true);
 
+// ---------------------------------------------------------------- copy link (L)
+// Supergroups and channels have a real t.me link. DMs and small (basic) groups have none in Telegram,
+// so those get an AhaSlack link (#msg/<chat>/<msg>[/<topic>]) that opens the message here and that an
+// agent can resolve with GET /api/context/<chat>/<msg>.
+function ahaLink(m, chatId) {
+  const topic = m.topic_id ? `/${m.topic_id}` : "";
+  return `${location.origin}/#msg/${chatId}/${m.id}${topic}`;
+}
+function copyLink(m) {
+  m = targetMessage(m);
+  if (!m) return;
+  const url = m.link || ahaLink(m, m.chat_id ?? currentChat);
+  navigator.clipboard?.writeText(url).then(
+    () => toast(m.link ? "Link copied" : "AhaSlack link copied (Telegram has no link for messages in this chat)"),
+    (err) => toast(`Couldn't copy: ${esc(err.message)}`, true));
+}
+
 // ---------------------------------------------------------------- per-message "⋯" menu (mouse access to all of the above)
 function messageMenu(m, anchor) {
   const menu = $("#ctx-menu");
@@ -217,7 +234,7 @@ function messageMenu(m, anchor) {
     <button class="mi" data-ma="pin">${m.pinned ? "Unpin" : "Pin"} message${k("pin")}</button>
     <button class="mi" data-ma="remind">Remind me about this${k("remind")}</button>` : ""}
     ${state.mark_read_enabled ? `<button class="mi" data-ma="unread">Mark unread${k("markAboveUnread")}</button>` : ""}
-    ${m.link ? `<button class="mi" data-ma="link">Copy link</button>` : ""}
+    <button class="mi" data-ma="link">Copy link${k("copyLink")}</button>
     ${m.out && state.sending_enabled ? `<div class="sep"></div><button class="mi" data-ma="edit">Edit message${k("edit")}</button>
     <button class="mi danger" data-ma="delete">Delete message…${k("delete")}</button>` : ""}`;
   menu.dataset.msg = m.id;
@@ -245,7 +262,7 @@ $("#ctx-menu").addEventListener("click", (e) => {
     reply: () => setReply(m), react: () => reactPicker(m, anchor), forward: () => forwardMessage(m),
     save: () => api(`/api/chat/${currentChat}/save/${m.id}`, { method: "POST" }).then(() => toast("✓ Saved to <b>Saved Messages</b>"), (err) => toast(`Couldn't save: ${esc(err.message)}`, true)),
     pin: () => togglePin(m), remind: () => remindMe(m, anchor), unread: () => markUnread(currentChat),
-    link: () => navigator.clipboard?.writeText(m.link).then(() => toast("Link copied")),
+    link: () => copyLink(m),
     edit: () => editMessage(m), delete: () => deleteMessage(m),
   })[b.dataset.ma]?.();
 }, true);

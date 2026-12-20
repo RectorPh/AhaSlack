@@ -258,10 +258,20 @@ async function loadState() {
     historyRendered = true;
     renderHistory(state.history);
     navigate({ view: "manager" });
+    openMsgLink();  // the app was opened from an AhaSlack message link
   }
   clearTimeout(pollTimer);
   pollTimer = setTimeout(loadState, state.refreshing ? 4000 : 60000);
 }
+// AhaSlack message links (Copy link on chats Telegram gives no link): /#msg/<chat_id>/<msg_id>[/<topic_id>]
+function openMsgLink() {
+  const h = location.hash.match(/^#msg\/(-?\d+)\/(\d+)(?:\/(\d+))?$/);
+  if (!h) return false;
+  history.replaceState(null, "", location.pathname + location.search);  // so the same link works again
+  navigate({ view: "chat", chatId: Number(h[1]), focus: Number(h[2]), topic: h[3] ? Number(h[3]) : undefined });
+  return true;
+}
+window.addEventListener("hashchange", () => { if (historyRendered) openMsgLink(); });
 async function loadAllChats() {
   try { allChats = (await api("/api/chats")).chats; } catch { /* retry on next refresh */ }
 }
@@ -1970,6 +1980,7 @@ const ACTIONS = [
   ["Take actions on messages", "markAboveUnread", "Mark all messages above the one in focus as unread (the whole chat, in Telegram)", "U", [], "message", () => markUnread(currentChat)],
   ["Take actions on messages", "remind", "Create a reminder about a message", "M", [], "message", () => remindMe()],
   ["Take actions on messages", "react", "Add an emoji reaction to a message", "R", [], "message", () => reactPicker()],
+  ["Take actions on messages", "copyLink", "Copy a link to the message (an AhaSlack link where Telegram has none)", "L", [], "message", (m) => copyLink(m)],
   // Format messages
   ["Format messages", "selLineStart", "Select text to beginning of current line", "Shift+ArrowUp", [], "composer", (t) => selectToLine(t, -1)],
   ["Format messages", "selLineEnd", "Select text to end of current line", "Shift+ArrowDown", [], "composer", (t) => selectToLine(t, 1)],
