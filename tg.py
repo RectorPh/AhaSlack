@@ -24,6 +24,8 @@ from telethon.tl.functions.messages import (GetDialogFiltersRequest, GetForumTop
                                             GetUnreadMentionsRequest, MarkDialogUnreadRequest,
                                             ReadDiscussionRequest, SendReactionRequest)
 from telethon.tl.functions.users import GetFullUserRequest
+from telethon.tl.functions.channels import GetFullChannelRequest
+from telethon.tl.functions.messages import GetFullChatRequest
 
 import triage
 
@@ -148,15 +150,15 @@ def sender_info(m, chat_entity) -> dict:
             "bot": bool(getattr(s, "bot", False))}
 
 
-async def download_avatar(client, entity, out_dir: Path) -> Path | None:
-    """Small (160px) profile photo, cached on disk per photo id."""
+async def download_avatar(client, entity, out_dir: Path, big: bool = False) -> Path | None:
+    """Profile photo, cached on disk per photo id: small (160px) for lists, big (640px) for the profile card."""
     pid = photo_id(entity)
     if not pid:
         return None
-    path = out_dir / f"{utils.get_peer_id(entity)}_{pid}.jpg"
+    path = out_dir / f"{utils.get_peer_id(entity)}_{pid}{'_big' if big else ''}.jpg"
     if not path.exists():
         out_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        data = await client.download_profile_photo(entity, file=bytes, download_big=False)
+        data = await client.download_profile_photo(entity, file=bytes, download_big=big)
         if not data:
             return None
         path.write_bytes(data)
@@ -961,6 +963,37 @@ async def send_upload(client, cfg: triage.Config, chat: Chat, data: bytes, filen
         await ensure_mentionable(client, chat, caption)
     msg = await client.send_file(chat.entity, f, caption=caption or None, parse_mode=ComposerMarkdown, reply_to=reply_to)
     return to_dict(fix_sent_reply(msg), chat.entity, ZoneInfo(cfg.timezone), MAX_TEXT)
+
+
+def last_seen(status) -> str | None:
+    if isinstance(status, types.UserStatusOnline):
+        return "online"
+    if isinstance(status, types.UserStatusOffline) and status.was_online:
+        return "last seen " + status.was_online.astimezone().strftime("%d/%m %H:%M")
+    return {types.UserStatusRecently: "last seen recently", types.UserStatusLastWeek: "last seen within a week",
+            types.UserStatusLastMonth: "last seen within a month"}.get(type(status))
+
+
+async def get_profile(client, entity) -> dict:
+    """A person's (or group's) profile card: name, @username, bio/description, last seen."""
+    out = {"peer": utils.get_peer_id(entity), "name": utils.get_display_name(entity) or "?", "username": uname(entity),
+           "photo": photo_id(entity), "about": None, "kind": "user"}
+    try:
+        if isinstance(entity, types.User):
+            full = await client(GetFullUserRequest(entity))
+            out.update(about=full.full_user.about or "", kind="bot" if entity.bot else "user", me=bool(entity.is_self),
+                       status=last_seen(entity.status), phone=f"+{entity.phone}" if entity.phone else None,
+                       common_chats=full.full_user.common_chats_count)
+        elif isinstance(entity, types.Channel):
+            full = await client(GetFullChannelRequest(entity))
+            out.update(about=full.full_chat.about or "", kind="group" if entity.megagroup else "channel",
+                       members=full.full_chat.participants_count)
+        elif isinstance(entity, types.Chat):
+            full = await client(GetFullChatRequest(entity.id))
+            out.update(about=full.full_chat.about or "", kind="group", members=entity.participants_count)
+    except Exception as exc:  # noqa: BLE001 - e.g. a "min" user seen only in a group: name and photo still show
+        out["error"] = str(exc)
+    return out
 
 
 async def get_bio(client) -> str:

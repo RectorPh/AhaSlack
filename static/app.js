@@ -81,23 +81,24 @@ function color(seed) {
   for (const ch of String(seed)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return PALETTE[h % PALETTE.length];
 }
-const initialsHtml = (name, seed, cls) => `<div class="av ${cls}" style="background:${color(seed ?? name)}">${esc(initials(name))}</div>`;
+const initialsHtml = (name, seed, cls, peer) => `<div class="av ${cls}" style="background:${color(seed ?? name)}"${peer != null && peer !== "" ? ` data-peer="${esc(peer)}"` : ""}>${esc(initials(name))}</div>`;
 // person: {peer, photo, name}. Real Telegram photo when there is one, initials otherwise.
+// data-peer lets a click open the profile card (slack.js openProfile).
 function av(person, cls = "") {
   const name = person?.name || "?";
   const seed = person?.peer ?? name;
   if (person?.peer != null && person.photo) {
     return `<img class="av ${cls}" loading="lazy" alt="" src="/api/avatar/${encodeURIComponent(person.peer)}?p=${encodeURIComponent(person.photo)}"
-      data-name="${esc(name)}" data-seed="${esc(seed)}">`;
+      data-name="${esc(name)}" data-seed="${esc(seed)}" data-peer="${esc(person.peer)}">`;
   }
-  return initialsHtml(name, seed, cls);
+  return initialsHtml(name, seed, cls, person?.peer);
 }
 document.addEventListener("error", (e) => {  // hidden photo / broken image
   const img = e.target;
   if (img.tagName !== "IMG") return;
   if (img.classList.contains("av")) {
     const cls = [...img.classList].filter((c) => c !== "av").join(" ");
-    img.outerHTML = initialsHtml(img.dataset.name, img.dataset.seed, cls);
+    img.outerHTML = initialsHtml(img.dataset.name, img.dataset.seed, cls, img.dataset.peer);
   } else if (img.parentElement?.classList.contains("att")) {
     img.parentElement.classList.add("broken");
   }
@@ -2277,7 +2278,7 @@ function isTyping(e) {
   const t = e.target;
   return t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable;
 }
-const overlayOpen = () => ["#lightbox", "#switcher", "#shortcuts", "#details", "#confirm", "#convos"].some((s) => !$(s).hidden);
+const overlayOpen = () => ["#lightbox", "#switcher", "#shortcuts", "#details", "#profile", "#confirm", "#convos"].some((s) => !$(s).hidden);
 let recording = null;  // action id being rebound
 document.addEventListener("keydown", (e) => {
   if (recording) return;  // the shortcuts dialog handles it
@@ -2289,6 +2290,7 @@ document.addEventListener("keydown", (e) => {
     if (!$("#switcher").hidden) { closeSwitcher(); return; }
     if (!$("#shortcuts").hidden) { closeShortcuts(); return; }
     if (!$("#details").hidden) { closeDetails(); return; }
+    if (!$("#profile").hidden) { closeProfile(); return; }
     if (!$("#convos").hidden) { closeConvos(); return; }
     if (e.target.id === "search") return;  // the search box closes its own dropdown
     if (view === "chat" && replyTo) { replyTo = null; updateComposer(); return; }

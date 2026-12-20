@@ -40,7 +40,6 @@
   </header>
 
   <nav class="rail">
-    <div class="ws-tile" title="AhaSlack">A</div>
     <div class="folder-rail" id="folder-rail" title="Telegram folders (⌘⇧S)"></div>
     <button class="rail-btn active" data-rail="home"><span class="rail-ico">⌂</span><span class="rail-lbl">Home</span></button>
     <button class="rail-btn" data-rail="mentions"><span class="rail-ico">@</span><span class="rail-lbl">Activity</span><b class="rail-badge" id="rail-badge" hidden></b></button>
@@ -194,6 +193,14 @@
   <div class="modal details">
     <header class="modal-head"><h3 id="details-title">Details</h3><button class="icon-btn" data-close title="Close">✕</button></header>
     <div class="details-body" id="details-body"></div>
+  </div>
+</div>
+
+<!-- Profile card: click an avatar or a name -->
+<div class="overlay" id="profile" hidden>
+  <div class="modal profile" style="position: relative">
+    <button class="pf-close" data-close title="Close (Esc)">✕</button>
+    <div id="profile-body"></div>
   </div>
 </div>
 

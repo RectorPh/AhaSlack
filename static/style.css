@@ -102,6 +102,21 @@ a:hover { text-decoration: underline; }
 .rail-badge { position: absolute; top: 0; right: 6px; background: var(--badge); color: var(--badge-fg, #fff); font-size: 10.5px; border-radius: 9px; padding: 1px 5px; border: 2px solid var(--chrome); }
 .rail-me { margin-top: auto; }
 .rail-me .av { width: 36px; height: 36px; border-radius: 9px; }
+/* avatars and names that open a profile card */
+.msg > .av, .msg .who, .rail-me .av, .fwd-head .av, #ch-title .av, .details-body .top .av { cursor: pointer; }
+.msg .who:hover { text-decoration: underline; }
+.modal.profile { width: min(400px, 92vw); }
+.pf-photo { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; cursor: zoom-in; background: var(--overlay); }
+.pf-photo.initials { display: grid; place-items: center; font-size: 96px; font-weight: 900; color: #fff; cursor: default; }
+.pf-body { padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.pf-name { font-size: 22px; font-weight: 900; margin: 0; }
+.pf-sub { color: var(--muted); font-size: 13.5px; }
+.pf-bio { white-space: pre-wrap; font-size: 14.5px; line-height: 1.45; }
+.pf-bio.empty { color: var(--muted); font-style: italic; }
+.pf-field dt { color: var(--muted); font-size: 12px; font-weight: 700; margin-top: 4px; }
+.pf-field dd { margin: 0; font-size: 14px; }
+.pf-body .row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pf-close { position: absolute; top: 10px; right: 10px; background: #0008; color: #fff; border: 0; border-radius: 50%; width: 30px; height: 30px; cursor: pointer; font-size: 14px; }
 
 .shell { --side-w: 264px; display: grid; grid-template-columns: var(--side-w) 1fr auto; min-height: 0; background: var(--bg); border-top-left-radius: 10px; overflow: hidden; margin: 0 6px 6px 0; border-radius: 10px 6px 6px 10px; }
 

@@ -340,18 +340,30 @@ _avatar_gate = asyncio.Semaphore(6)
 
 
 @app.get("/api/avatar/{peer}")
-async def avatar(peer: int):
+async def avatar(peer: int, big: bool = False):
     entity = tg.ENTITIES.get(peer) or (inbox.me if peer == inbox.me.id else None)
     if entity is None:
         raise HTTPException(404)
     async with _avatar_gate:
         try:
-            path = await tg.download_avatar(inbox.client, entity, AVATARS)
+            path = await tg.download_avatar(inbox.client, entity, AVATARS, big=big)
         except Exception:  # noqa: BLE001 - hidden or expired photo: fall back to initials
             path = None
     if not path:
         raise HTTPException(404)
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/api/profile/{peer}")
+async def profile(peer: int):
+    """Profile card (click an avatar or a name): name, @username, bio, last seen; a group's description."""
+    entity = tg.ENTITIES.get(peer) or (inbox.me if peer == inbox.me.id else None)
+    if entity is None:
+        c = inbox.chat_by_id(peer)
+        entity = c.entity if c else None
+    if entity is None:
+        raise HTTPException(404, "Unknown person")
+    return await tg.get_profile(inbox.client, entity)
 
 
 @app.get("/api/search")

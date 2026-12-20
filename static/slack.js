@@ -325,6 +325,80 @@ function newCanvas() {  // Telegram has no canvases: start a note in Saved Messa
   }, 400);
 }
 
+// ---------------------------------------------------------------- profile card: click an avatar or a name
+// Big photo (click to see it full size), name, @username, bio, last seen; a group's description.
+const closeProfile = () => { $("#profile").hidden = true; };
+async function openProfile(peer, hint = {}) {
+  peer = Number(peer);
+  if (!Number.isFinite(peer)) return;
+  const box = $("#profile-body");
+  // show what we already have (name, the small photo) at once; the bio fills in when Telegram answers
+  const name0 = hint.name || chatById(peer)?.name || (peer === state?.me.peer ? state.me.name : "");
+  box.innerHTML = `${hint.src ? `<img class="pf-photo" alt="" src="${esc(hint.src)}">` : `<div class="pf-photo initials" style="background:${color(peer)}">${esc(initials(name0 || "?"))}</div>`}
+    <div class="pf-body"><div><h3 class="pf-name">${esc(name0)}</h3><div class="pf-sub">Loading profile…</div></div></div>`;
+  $("#profile").hidden = false;
+  $("#profile").dataset.peer = peer;
+  let p;
+  try { p = await api(`/api/profile/${peer}`); } catch (e) { box.innerHTML = `<div class="pf-body"><div class="empty err">${esc(e.message)}</div></div>`; return; }
+  if ($("#profile").hidden || Number($("#profile").dataset.peer) !== peer) return;
+  const isMe = p.me || peer === state?.me.peer;
+  const isGroup = p.kind === "group" || p.kind === "channel";
+  const photo = p.photo
+    ? `<img class="pf-photo" alt="" src="/api/avatar/${peer}?p=${encodeURIComponent(p.photo)}" data-big="/api/avatar/${peer}?big=1&p=${encodeURIComponent(p.photo)}" data-pf-zoom title="View full size">`
+    : `<div class="pf-photo initials" style="background:${color(peer)}">${esc(initials(p.name))}</div>`;
+  const sub = [p.username ? `@${esc(p.username)}` : "", esc(p.status || ""), p.kind === "bot" ? "bot" : "",
+    isGroup ? `${p.kind}${p.members ? ` · ${p.members} members` : ""}` : ""].filter(Boolean).join(" · ");
+  const bio = p.about ? `<div class="pf-bio">${bioLinks(esc(p.about))}</div>`
+    : `<div class="pf-bio empty">${p.about === null ? "Telegram didn't share the bio" : isGroup ? "No description" : "No bio"}</div>`;
+  const fields = [p.phone ? `<dt>Phone</dt><dd>${esc(p.phone)}</dd>` : "",
+    !isMe && p.common_chats ? `<dt>Groups in common</dt><dd>${p.common_chats}</dd>` : ""].join("");
+  const dm = !isMe && chatById(peer);
+  box.innerHTML = `${photo}<div class="pf-body">
+    <div><h3 class="pf-name">${esc(p.name)}${isMe ? " (you)" : ""}</h3>${sub ? `<div class="pf-sub">${sub}</div>` : ""}</div>
+    <div><div class="pf-field"><dt>${isGroup ? "Description" : "Bio"}</dt></div>${bio}</div>
+    ${fields ? `<dl class="pf-field" style="margin:0">${fields}</dl>` : ""}
+    <div class="row-btns">
+      ${isMe ? `<button class="btn primary" data-pf="bio">Edit bio</button>` : ""}
+      ${dm && !(view === "chat" && currentChat === peer) ? `<button class="btn primary" data-pf="open">${isGroup ? "Open" : "Message"}</button>` : ""}
+      ${p.username ? `<button class="btn" data-pf="copy">Copy @${esc(p.username)}</button><a class="btn ext" href="https://t.me/${esc(p.username)}" target="_blank" rel="noopener">Open in Telegram ↗</a>` : ""}
+    </div></div>`;
+  box.dataset.username = p.username || "";
+  box.dataset.name = p.name;
+  const img = $(".pf-photo[data-big]", box);  // the small cached photo shows at once; swap in the big one when it lands
+  if (img) { const big = new Image(); big.onload = () => { if (img.isConnected) img.src = big.src; }; big.src = img.dataset.big; }
+}
+function bioLinks(html) { return html.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/(^|\s)@(\w{4,32})/g, '$1<a href="https://t.me/$2" target="_blank" rel="noopener">@$2</a>'); }
+$("#profile").addEventListener("click", (e) => {
+  if (e.target.id === "profile" || e.target.closest("[data-close]")) return closeProfile();
+  const peer = Number($("#profile").dataset.peer);
+  const box = $("#profile-body");
+  if (e.target.closest("[data-pf-zoom]")) {  // the photo, full size
+    const src = e.target.closest("[data-pf-zoom]").dataset.big;
+    $("#lb-img").src = src;
+    $("#lb-meta").innerHTML = `<b>${esc(box.dataset.name || "")}</b> · profile photo`;
+    $("#lb-actions").innerHTML = `<a href="${esc(src)}" download="${esc((box.dataset.name || "photo").replace(/[^\w-]+/g, "_"))}.jpg">⤓ Download</a><button data-close>✕</button>`;
+    $("#lightbox").hidden = false;
+    return;
+  }
+  const a = e.target.closest("[data-pf]")?.dataset.pf;
+  if (a === "bio") { closeProfile(); openStatus(); }
+  else if (a === "open") { closeProfile(); navigate({ view: "chat", chatId: peer }); }
+  else if (a === "copy") navigator.clipboard?.writeText("@" + box.dataset.username).then(() => toast("Username copied"));
+});
+// Avatars and names in messages, your own avatar in the rail, a DM's header: open the profile card.
+const PROFILE_TARGETS = ".msg > .av[data-peer], .msg .msg-head .who, #rail-me .av[data-peer], .fwd-head .av[data-peer], #ch-title .av[data-peer], .details-body .top .av[data-peer]";
+document.addEventListener("click", (e) => {
+  const el = e.target.closest(PROFILE_TARGETS);
+  if (!el) return;
+  const avEl = el.classList.contains("av") ? el : el.closest(".msg")?.querySelector(":scope > .av[data-peer]");
+  const peer = avEl?.dataset.peer;
+  if (!peer) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!$("#details").hidden) closeDetails();
+  openProfile(peer, { name: avEl.dataset.name || (el.classList.contains("who") ? el.textContent.replace(/ \(you\)$/, "") : ""), src: avEl.tagName === "IMG" ? avEl.src : null });
+}, true);
+
 // ---------------------------------------------------------------- status (⌘⇧Y): your Telegram bio
 async function openStatus() {
   let about = "";
@@ -378,6 +452,7 @@ function inFolder(c) {
 }
 function renderFolders() {
   const rail = $("#folder-rail");
+  rail.hidden = folderList.length < 2;  // only "All chats": no Telegram folders to switch between
   rail.innerHTML = folderList.map((f, i) => `<button class="folder-tile ${f.id === currentFolder ? "active" : ""}" data-folder="${f.id}"
     title="${esc(f.title)}${i < 9 ? ` (${plainCombo("Mod+" + (i + 1))})` : ""}">${esc(f.emoji || initials(f.title))}</button>`).join("");
   const f = folderList.find((x) => x.id === currentFolder);
@@ -397,7 +472,10 @@ function stepFolder(dir) {
   selectFolder(folderList[(i + dir + folderList.length) % folderList.length].id);
 }
 function folderByNumber(n) { const f = folderList[n - 1]; if (f) selectFolder(f.id); }
-function toggleFolderSwitcher() { $(".rail").classList.toggle("folders-open"); }
+function toggleFolderSwitcher() {
+  if (folderList.length < 2) return toast("No Telegram folders yet. Make one in Telegram (Settings → Folders) and it shows up here.");
+  $(".rail").classList.toggle("folders-open");
+}
 $("#folder-rail").addEventListener("click", (e) => { const b = e.target.closest("[data-folder]"); if (b) selectFolder(Number(b.dataset.folder)); });
 
 // ---------------------------------------------------------------- More (Ctrl+0) and Files (⌘⇧J)
