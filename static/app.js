@@ -1116,7 +1116,8 @@ function fileHtml(m) {
 // m: message dict from the server. prev: previous message (for grouping).
 function msgRow(m, prev, { actions = "", tag = "", cls = "", highlight = "", after = "", before = "" } = {}) {
   const person = m.out ? { peer: state.me.peer, photo: state.me.photo, name: state.me.name } : { peer: m.sender.peer, photo: m.sender.photo, name: m.sender.name };
-  const cont = prev && !cls && prev.date.slice(0, 10) === m.date.slice(0, 10) && !!prev.out === !!m.out &&
+  const flash = cls === "just-sent" || cls === "just-arrived";  // only an animation: a live row groups like any other
+  const cont = prev && (!cls || flash) && prev.date.slice(0, 10) === m.date.slice(0, 10) && !!prev.out === !!m.out &&
     (m.out || prev.sender?.peer === m.sender?.peer) && minutes(m.date) - minutes(prev.date) <= 5 && !tag;
   const time = esc(m.date.slice(11));
   const timeLink = m.link ? `<a class="when ext" href="${esc(m.link)}" target="_blank" rel="noopener" title="Open in Telegram">${time}</a>` : `<span class="when">${time}</span>`;
@@ -1399,6 +1400,21 @@ function renderChatFeed() {
   feed.innerHTML = html ? top + html : `<div class="empty">No messages.</div>`;
 }
 
+// Add one new message (sent or live) at the end, so the feed looks the same as after a reload.
+function appendToFeed(m, cls = "") {
+  if (chatMessages.some((x) => x.id === m.id)) return;  // the live event and the send response can both bring it
+  const feed = $("#chat-feed");
+  const before = chatMessages[chatMessages.length - 1];
+  chatMessages.push(m);
+  $(".empty", feed)?.remove();
+  const inThread = cls !== "just-sent" && threadsOn() && (buildThreads(chatMessages).rootOf.has(m.id) || m.reply_count);
+  if (inThread || before?.date.slice(0, 10) !== m.date.slice(0, 10)) return rerenderChat();  // thread bar or day pill changes (what you just sent stays visible in the channel)
+  // Group with the row above only if that row is a plain message (not a thread, not the "New" line)
+  const last = feed.lastElementChild;
+  const prev = last?.matches(".msg") && !$(".thread-bar", last) ? chatMessages.find((x) => x.id === Number(last.dataset.id)) : null;
+  feed.insertAdjacentHTML("beforeend", chatRow(m, prev, cls));
+}
+
 async function loadOlder() {
   if (!chatMeta.hasOlder || chatMeta.loadingOlder || !chatMessages.length || view !== "chat") return;
   chatMeta.loadingOlder = true;
@@ -1527,10 +1543,7 @@ wireComposer($("#chat-composer"), $("#chat-input"), async (v) => {
     if (currentChat === chatId && view === "chat") {
       if (chatMeta.hasNewer) return navigate({ view: "chat", chatId });  // was viewing older history
       const feed = $("#chat-feed");
-      $(".empty", feed)?.remove();
-      const prev = chatMessages[chatMessages.length - 1];
-      chatMessages.push(msg);
-      feed.insertAdjacentHTML("beforeend", chatRow(msg, prev, "just-sent"));
+      appendToFeed(msg, "just-sent");
       feed.scrollTop = feed.scrollHeight;
     } else {
       toast(`✓ Sent to <b>${esc(c?.name || "chat")}</b>`);

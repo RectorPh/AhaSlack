@@ -59,11 +59,7 @@ function onLiveMessage(ev) {
   if (view === "chat" && currentChat === chat.id && inView && !chatMeta.hasNewer && !chatMessages.some((x) => x.id === m.id)) {
     const feed = $("#chat-feed");
     const stick = nearBottom(feed);
-    const prev = chatMessages[chatMessages.length - 1];
-    chatMessages.push(m);
-    $(".empty", feed)?.remove();
-    if (threadsOn() && (buildThreads(chatMessages).rootOf.has(m.id) || m.reply_count)) rerenderChat();  // a thread reply: the bar updates
-    else feed.insertAdjacentHTML("beforeend", chatRow(m, prev, m.out ? "" : "just-arrived"));
+    appendToFeed(m, m.out ? "" : "just-arrived");
     if (stick) feed.scrollTop = feed.scrollHeight;
     else if (!m.out) { pendingNew++; showNewPill(); }
     if (!m.out && stick && document.hasFocus() && readsOnView()) scheduleAutoRead(chat.id);
