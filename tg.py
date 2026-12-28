@@ -10,6 +10,7 @@ import dataclasses
 import gzip
 import json
 import os
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,6 +21,7 @@ import tomllib
 from telethon import TelegramClient, types, utils
 from telethon.sessions import SQLiteSession, StringSession
 from telethon.extensions import markdown as tmd
+from telethon.helpers import add_surrogate, del_surrogate
 from telethon.tl.functions.account import UpdateProfileRequest
 from telethon.tl.functions.messages import (GetDialogFiltersRequest, GetForumTopicsRequest,
                                             GetUnreadMentionsRequest, MarkDialogUnreadRequest,
@@ -283,6 +285,8 @@ def to_dict(m, entity, tz, text_chars: int, mine_reply_ids: set[int] | frozenset
         "edited": bool(getattr(m, "edit_date", None)) and not getattr(m, "edit_hide", False),
         "ments": text_mentions(m),
         "links": text_links(m),
+        "codes": text_codes(m),
+        "src": ComposerMarkdown.unparse(m.message, m.entities) if m.out and m.entities else None,
         "reactions": [{"emoji": getattr(r.reaction, "emoticon", None) or "★", "count": r.count,
                        "mine": r.chosen_order is not None}
                       for r in (getattr(getattr(m, "reactions", None), "results", None) or [])],
@@ -324,6 +328,18 @@ def text_links(m) -> list[list]:
             out.append([e.offset, e.length, e.url])
         elif isinstance(e, types.MessageEntityUrl):
             out.append([e.offset, e.length, None])
+    return out
+
+
+def text_codes(m) -> list[list]:
+    """Code in the text: [offset, length, language] in UTF-16 units, like JS strings.
+    language is None for `inline code`, and "" or a name ("sql") for a ```block```."""
+    out = []
+    for e in m.entities or []:
+        if isinstance(e, types.MessageEntityCode):
+            out.append([e.offset, e.length, None])
+        elif isinstance(e, types.MessageEntityPre):
+            out.append([e.offset, e.length, e.language or ""])
     return out
 
 
@@ -792,6 +808,14 @@ async def read_topic(client, chat: Chat, topic: int, max_id: int) -> None:
 MAX_TEXT = 4096  # Telegram's limit for one text message
 
 
+# Names read as the language on a ```sql line. Any other first line is part of the code, so a
+# one-word line you typed is never swallowed.
+CODE_LANGS = set("bash c cpp cs csharp css csv curl diff dockerfile go graphql html http ini java javascript js json jsx "
+                 "kotlin lua makefile markdown md php powershell proto python py ruby rust sh shell sql swift text toml ts "
+                 "tsx txt typescript xml yaml yml zsh".split())
+FENCE = re.compile(r"```(?=[^`])([\s\S]+?)```")
+
+
 class ComposerMarkdown:
     """Telegram markdown as the composer writes it (**bold**, __italic__, ~~strike~~, `code`,
     ```block```, [text](url)) plus ++underline++ for Slack's ⌘U."""
@@ -799,7 +823,24 @@ class ComposerMarkdown:
 
     @staticmethod
     def parse(text):
-        text, entities = tmd.parse(text, delimiters=ComposerMarkdown.DELIMITERS)
+        langs = []
+
+        def fence(m):  # ```sql⏎code⏎``` -> the code alone; Telethon would keep "sql" and the line breaks in it
+            first, nl, rest = m[1].partition("\n")
+            lang = first.strip().lower()
+            known = bool(nl) and lang in CODE_LANGS
+            body = (rest if nl and (known or not lang) else m[1]).removesuffix("\n")
+            if not body.strip():
+                langs.append("")
+                return m[0]
+            langs.append(lang if known else "")
+            return f"```{body}```"
+
+        text, entities = tmd.parse(FENCE.sub(fence, text), delimiters=ComposerMarkdown.DELIMITERS)
+        blocks = [e for e in entities if isinstance(e, types.MessageEntityPre)]
+        if len(blocks) == len(langs):
+            for e, lang in zip(sorted(blocks, key=lambda e: e.offset), langs):
+                e.language = lang
         # [😀](emoji/123) from the emoji picker becomes a Telegram custom emoji (needs Premium to show)
         out = []
         for e in entities:
@@ -812,7 +853,34 @@ class ComposerMarkdown:
 
     @staticmethod
     def unparse(text, entities):
-        return tmd.unparse(text, entities, delimiters=ComposerMarkdown.DELIMITERS)
+        """The markdown you'd type to get this message: what the edit box starts from, so saving an
+        edit keeps its code, bold, links and tags."""
+        s = add_surrogate(text or "")
+        marks = {types.MessageEntityBold: "**", types.MessageEntityItalic: "__", types.MessageEntityStrike: "~~",
+                 types.MessageEntityUnderline: "++", types.MessageEntityCode: "`"}
+        ins = []  # (position, closing first, size, mark): at one position, closings come first, inner ones before outer
+        for e in entities or []:
+            if isinstance(e, types.MessageEntityPre):
+                lang = (e.language or "").lower()
+                pair = (f"```{lang if lang in CODE_LANGS else ''}\n", "\n```")
+            elif type(e) in marks:
+                pair = (marks[type(e)],) * 2
+            elif isinstance(e, types.MessageEntityTextUrl):
+                pair = ("[", f"]({add_surrogate(e.url)})")
+            elif isinstance(e, types.MessageEntityMentionName):
+                pair = ("[", f"](tg://user?id={e.user_id})")
+            elif isinstance(e, types.MessageEntityCustomEmoji):
+                pair = ("[", f"](emoji/{e.document_id})")
+            else:
+                continue
+            end = e.offset + e.length
+            ins.append((e.offset, 1, -e.length, pair[0]))
+            ins.append((end, 0, e.length, pair[1]))
+        out, pos = [], 0
+        for at, _, _, mark in sorted(ins, key=lambda x: x[:3]):
+            out += [s[pos:at], mark]
+            pos = at
+        return del_surrogate("".join(out) + s[pos:])
 
 
 async def send_text(client, cfg: triage.Config, chat: Chat, text: str, reply_to: int | None = None) -> dict:

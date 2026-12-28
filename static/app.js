@@ -37,14 +37,24 @@ function safeHref(u) {
 
 // ments: tags of people by name, [offset, length, user_id] (UTF-16 offsets, same as JS strings).
 // links: [offset, length, url] — url is a text link's hidden target, or null when the text is the link.
-function tgText(text, media, highlight, ments, links) {
+// codes: [offset, length, language] — language is null for `inline code`, "" or a name for a block.
+function tgText(text, media, highlight, ments, links, codes) {
   text = text || "";
-  const spans = [...(ments || []).map(([off, len, uid]) => ({ off, len, uid })),
+  const spans = [...(codes?.length ? codes.map(([off, len, lang]) => ({ off, len, lang, code: text.slice(off, off + len) })) : typedCode(text)),
+    ...(ments || []).map(([off, len, uid]) => ({ off, len, uid })),
     ...(links || []).map(([off, len, url]) => ({ off, len, url: url ?? text.slice(off, off + len) }))];
   let h = "", pos = 0;
   for (const s of spans.sort((a, b) => a.off - b.off)) {
     if (s.off < pos || s.off >= text.length) continue;
-    h += plainText(text.slice(pos, s.off));
+    const block = s.code !== undefined && s.lang !== null;  // a block brings its own line breaks
+    const gap = text.slice(pos, s.off);
+    h += plainText(block ? gap.replace(/\n$/, "") : gap);
+    if (s.code !== undefined) {
+      h += block ? codeBlock(s.code, s.lang) : `<code>${esc(s.code)}</code>`;
+      pos = s.off + s.len;
+      if (block && text[pos] === "\n") pos++;
+      continue;
+    }
     const inner = esc(text.slice(s.off, s.off + s.len));
     const href = s.url !== undefined && safeHref(s.url);
     if (s.uid !== undefined) h += `<span class="${s.uid === state?.me?.peer ? "at-me" : "at-mention"}">${inner}</span>`;
@@ -56,6 +66,24 @@ function tgText(text, media, highlight, ments, links) {
   const med = media ? `<span class="media">[${esc(media)}]</span>${text ? " " : ""}` : "";
   return med + h;
 }
+
+// Backticks someone's app sent as plain characters (many bots do): `code` and ```blocks``` too.
+function typedCode(text) {
+  if (!text.includes("`")) return [];
+  return [...text.matchAll(/```(?:([\w+#.-]{1,20})\n)?([^`][\s\S]*?)```|(?<!`)`([^`\n]+)`(?!`)/g)].map((m) =>
+    ({ off: m.index, len: m[0].length, lang: m[3] === undefined ? m[1] || "" : null, code: m[3] ?? m[2] }));
+}
+function codeBlock(code, lang) {
+  return `<div class="code-block">${lang ? `<span class="cb-lang">${esc(lang)}</span>` : ""}<button type="button" class="cb-copy" title="Copy code" aria-label="Copy code">⧉</button><pre><code>${esc(code.replace(/^\n+|\s+$/g, ""))}</code></pre></div>`;
+}
+document.addEventListener("click", (e) => {  // before the row's own click (open the message, the thread...)
+  const b = e.target.closest?.(".cb-copy");
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  navigator.clipboard?.writeText($("code", b.parentElement).textContent).then(
+    () => { b.textContent = "✓"; setTimeout(() => { b.textContent = "⧉"; }, 1500); }, () => toast("Couldn't copy", true));
+}, true);
 
 // Plain text: links, and @username tags (yours highlighted like Slack's mentions of you).
 function plainText(t) {
@@ -1126,7 +1154,7 @@ function msgRow(m, prev, { actions = "", tag = "", cls = "", highlight = "", aft
   const bar = actions ? `<div class="hover-bar">${actions}</div>` : "";
   const img = imageHtml(m) + fileHtml(m);
   const edited = m.edited ? ` <span class="edited">(edited)</span>` : "";
-  const text = (m.text || (!img && m.media)) ? `<div class="tg-text">${tgText(m.text, img ? null : m.media, highlight, m.ments, m.links)}${edited}</div>` : "";
+  const text = (m.text || (!img && m.media)) ? `<div class="tg-text">${tgText(m.text, img ? null : m.media, highlight, m.ments, m.links, m.codes)}${edited}</div>` : "";
   const reacts = (m.reactions || []).length ? `<div class="reacts">${m.reactions.map((r) =>
     `<button class="react-chip ${r.mine ? "mine" : ""}" data-emo="${esc(r.emoji)}" data-chat="${m.chat_id ?? ""}" data-msg="${m.id}" title="${r.mine ? "Remove your reaction" : "React with " + esc(r.emoji)}">${esc(emoShow(r.emoji))} <b>${r.count}</b></button>`).join("")}</div>` : "";
   const pin = m.pinned ? `<div class="pin-tag">📌 Pinned</div>` : "";

@@ -40,7 +40,7 @@ function editMessage(m) {
     <div class="composer-bar"><span class="hint">Enter to save · Esc to cancel</span><button type="button" class="cancel">Cancel</button><button type="submit" class="send">✓</button></div></form></div>`);
   const box = $(".edit-box", row);
   const input = $("textarea", box);
-  input.value = m.text || "";
+  input.value = m.src || m.text || "";  // with its `code`, **bold** and links, so saving keeps them
   autosize(input);
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
@@ -50,7 +50,8 @@ function editMessage(m) {
   wireComposer($("form", box), input, async (v) => {
     try {
       const res = await msgPost(currentChat, m.id, "edit", { text: expandMentions(currentChat, v) });
-      Object.assign(m, { text: res.message.text, edited: true });
+      const { text, src, ments, links, codes } = res.message;
+      Object.assign(m, { text, src, ments, links, codes, edited: true });
       rerenderChat();
       toast("✓ Message edited");
     } catch (e) {
