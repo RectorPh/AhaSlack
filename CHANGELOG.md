@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.1.1 — 2026-12-28
+
+A bug-fix release: an open chat now looks the same while you talk as it does after a reload.
+All four bugs were there since the first version (November 2026) and are fixed in 1.1.1.
+
+### Fixed
+
+**1. Messages you send now group right away.** Several messages sent in a row each showed your avatar, name and time, and only grouped after a reload. Now they group under one header as you send them (same sender, within 5 minutes).
+
+![Four messages sent in a row: four headers in 1.1.0, one header in 1.1.1](docs/screenshots/1.1.1/sent-messages.png)
+
+**2. Messages you receive group right away too.** The same bug hit messages that arrived while the chat was open.
+
+![Three messages arriving live: three headers in 1.1.0, one header in 1.1.1](docs/screenshots/1.1.1/incoming-messages.png)
+
+**3. The day divider shows without a reload.** The first message of a new day appeared under the previous day's messages, with no **Today** divider until you reloaded.
+
+![The first message of the day: no divider in 1.1.0, a Today divider in 1.1.1](docs/screenshots/1.1.1/day-divider.png)
+
+**4. A sent message can't show twice.** If Telegram's live update arrived before the reply to your send, the message was added to the chat twice on screen (it was sent only once).
+
+![One message sent: shown twice in 1.1.0, once in 1.1.1](docs/screenshots/1.1.1/duplicate-message.png)
+
+### Notes
+
+- The screenshots come from demo mode (`/?demo`, made-up people), with the same steps run on 1.1.0 and 1.1.1.
+  Bug 4 depends on timing, so the test forced the live update to arrive first.
+- Running from the repo: `git pull`, then reload AhaSlack with `⌘R`. The server needs no restart.
+- Using the installed desktop app: rebuild it (`npm run dmg` or `npm run install-app` in `electron/`),
+  because it carries its own copy of the code.
+
 ## 1.1.0 — 2026-12-20
 
 AhaSlack now picks up where you left off, shows people's profiles, lets you really look at pictures,
