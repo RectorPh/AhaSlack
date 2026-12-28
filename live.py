@@ -11,10 +11,18 @@ import sys
 import time
 from zoneinfo import ZoneInfo
 
-from telethon import events, types
+from telethon import events, types, utils
 
 import tg
 import triage
+
+# What someone is doing right now, from Telegram's action type. Anything else reads as "typing".
+STOPPED = ("SendMessageCancelAction", "SendMessageStopDraftAction")
+DOING = {"SendMessageRecordAudioAction": "recording a voice message", "SendMessageUploadAudioAction": "sending a voice message",
+         "SendMessageRecordRoundAction": "recording a video", "SendMessageRecordVideoAction": "recording a video",
+         "SendMessageUploadRoundAction": "sending a video", "SendMessageUploadVideoAction": "sending a video",
+         "SendMessageUploadPhotoAction": "sending a photo", "SendMessageUploadDocumentAction": "sending a file",
+         "SendMessageChooseStickerAction": "choosing a sticker"}
 
 
 class Live:
@@ -26,6 +34,7 @@ class Live:
         self.last_event = 0.0
         self.started = time.time()
         self._reloading = False
+        self._names: dict[int, str | None] = {}  # who is typing: peer id -> name (None = Telegram won't say)
 
     # ------------------------------------------------------------- fan-out to pages
     def publish(self, event: dict) -> None:
@@ -56,6 +65,8 @@ class Live:
         c.add_event_handler(self._guard(self.on_read), events.MessageRead(inbox=True))
         c.add_event_handler(self._guard(self.on_seen), events.MessageRead(inbox=False))
         c.add_event_handler(self._guard(self.on_topic_read), events.Raw(types.UpdateReadChannelDiscussionInbox))
+        c.add_event_handler(self._guard(self.on_typing), events.Raw(
+            (types.UpdateUserTyping, types.UpdateChatUserTyping, types.UpdateChannelUserTyping)))
         asyncio.create_task(self._catch_up())
 
     async def _catch_up(self) -> None:
@@ -206,6 +217,36 @@ class Live:
         cleared = self.inbox.db.mark_chat_read(chat_id, update.read_max_id, update.top_msg_id)
         self.publish({"type": "topic_read", "chat_id": chat_id, "topic_id": update.top_msg_id, "unread": t["unread_count"],
                       "mentions_read": cleared, "mentions_unread": self.inbox.db.unread_count(self.inbox.ignored)})
+
+    async def _name(self, peer: int) -> str | None:
+        ent = tg.ENTITIES.get(peer) or getattr(self.inbox.chat_by_id(peer), "entity", None)
+        if ent is not None:
+            return utils.get_display_name(ent) or None
+        if peer not in self._names:
+            self._names[peer] = None  # ask Telegram once per person
+            try:
+                self._names[peer] = utils.get_display_name(await self.inbox.client.get_entity(peer)) or None
+            except Exception:  # noqa: BLE001 - someone this account can't look up
+                pass
+        return self._names[peer]
+
+    async def on_typing(self, update) -> None:
+        """Someone is typing (or sending a photo, ...). Telegram repeats this every ~5 s while it lasts."""
+        if not self.subscribers:
+            return
+        if isinstance(update, types.UpdateUserTyping):
+            chat_id = peer = update.user_id
+        else:
+            peer = utils.get_peer_id(update.from_id)
+            chat_id = -update.chat_id if isinstance(update, types.UpdateChatUserTyping) else int(f"-100{update.channel_id}")
+        chat = self.inbox.chat_by_id(chat_id)
+        if chat is None or peer == self.inbox.me.id:
+            return
+        kind = type(update.action).__name__
+        doing = None if kind in STOPPED else DOING.get(kind, "typing")
+        self.publish({"type": "typing", "chat_id": chat_id, "peer": peer, "doing": doing,
+                      "name": (await self._name(peer) or "Someone") if doing else None,
+                      "topic_id": (getattr(update, "top_msg_id", None) or tg.GENERAL_TOPIC) if chat.forum else None})
 
     async def on_seen(self, event) -> None:
         """Someone read your messages (Telegram's ✓✓)."""

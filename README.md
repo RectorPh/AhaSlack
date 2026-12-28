@@ -73,6 +73,7 @@ parts of Slack that make a busy inbox manageable.
   running and can download the model.
 - Prefer Telegram's way? Turn threads off in Preferences (**⌘,**) to show replies inline again, or
   only in one group: right-click it in the sidebar → **Turn off threads here**.
+- **Who is typing** shows under the message box, live, in groups, topics and DMs.
 
 ### 💬 Direct messages kept apart from groups
 

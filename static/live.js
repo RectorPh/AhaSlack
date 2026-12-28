@@ -17,7 +17,7 @@ function connectLive() {
     let ev;
     try { ev = JSON.parse(e.data); } catch { return; }
     if (ev.type === "hello" || ev.type === "ping") { liveOk = ev.connected !== false; showLiveStatus(); return; }
-    ({ message: onLiveMessage, edit: onLiveEdit, delete: onLiveDelete, read: onLiveRead, topic_read: onTopicRead, thread_hints: onThreadHints })[ev.type]?.(ev);
+    ({ message: onLiveMessage, edit: onLiveEdit, delete: onLiveDelete, read: onLiveRead, topic_read: onTopicRead, thread_hints: onThreadHints, typing: onTyping })[ev.type]?.(ev);
   };
 }
 function showLiveStatus() {
@@ -48,6 +48,7 @@ function onLiveMessage(ev) {
   const m = ev.message;
   const chat = ev.chat;
   upsertChat(chat);
+  stopTyping(chat.id, m.sender?.peer);  // it arrived: they're done typing
   if (ev.topic && state?.topics?.[String(chat.id)]) {  // count it on its topic
     const ts = state.topics[String(chat.id)];
     const t = ts.find((x) => x.id === ev.topic.id);
@@ -94,6 +95,33 @@ function onThreadHints(ev) {
     if (h !== undefined && m.thread_hint !== h) { m.thread_hint = h; changed = true; }
   }
   if (changed) rerenderChat();
+}
+// "Ann is typing…" under the message box. Telegram repeats the signal every ~5 s and doesn't always
+// say when it ends, so each one runs out by itself.
+const TYPING_MS = 6500;
+const typers = new Map();  // "chatId:peer" -> {chatId, topicId, name, doing, timer}
+function stopTyping(chatId, peer) {
+  const k = `${chatId}:${peer}`;
+  if (!typers.has(k)) return;
+  clearTimeout(typers.get(k).timer);
+  typers.delete(k);
+  renderTyping();
+}
+function onTyping(ev) {
+  if (!ev.doing) return stopTyping(ev.chat_id, ev.peer);
+  const k = `${ev.chat_id}:${ev.peer}`;
+  clearTimeout(typers.get(k)?.timer);
+  typers.set(k, { chatId: ev.chat_id, topicId: ev.topic_id, name: ev.name, doing: ev.doing, timer: setTimeout(() => stopTyping(ev.chat_id, ev.peer), TYPING_MS) });
+  renderTyping();
+}
+function renderTyping() {
+  const here = view === "chat" ? [...typers.values()].filter((t) => t.chatId === currentChat && (!currentTopic || t.topicId === currentTopic)) : [];
+  const who = here.map((t) => `<b>${esc(t.name)}</b>`);
+  const same = here.every((t) => t.doing === here[0].doing);
+  $("#typing-line").innerHTML = !here.length ? "" : `<span class="dots"><i></i><i></i><i></i></span>` + (
+    here.length > 3 ? "Several people are typing…"
+    : same ? `${who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)} are` : `${who[0]} is`} ${here[0].doing}…`
+    : here.map((t, i) => `${who[i]} is ${t.doing}…`).join(" · "));
 }
 function onLiveEdit(ev) {
   if (view !== "chat" || currentChat !== ev.chat_id) return;

@@ -1120,7 +1120,7 @@ function msgRow(m, prev, { actions = "", tag = "", cls = "", highlight = "", aft
   const person = m.out ? { peer: state.me.peer, photo: state.me.photo, name: state.me.name } : { peer: m.sender.peer, photo: m.sender.photo, name: m.sender.name };
   const flash = cls === "just-sent" || cls === "just-arrived";  // only an animation: a live row groups like any other
   const cont = prev && (!cls || flash) && prev.date.slice(0, 10) === m.date.slice(0, 10) && !!prev.out === !!m.out &&
-    (m.out || prev.sender?.peer === m.sender?.peer) && minutes(m.date) - minutes(prev.date) <= 5 && !tag;
+    (m.out || prev.sender?.peer === m.sender?.peer) && minutes(m.date) - minutes(prev.date) <= 5 && !tag && !before;  // a reply always says who is replying
   const time = esc(m.date.slice(11));
   const timeLink = m.link ? `<a class="when ext" href="${esc(m.link)}" target="_blank" rel="noopener" title="Open in Telegram">${time}</a>` : `<span class="when">${time}</span>`;
   const bar = actions ? `<div class="hover-bar">${actions}</div>` : "";
@@ -1318,6 +1318,7 @@ async function openChat(id, { focus, topic } = {}) {
   const c = chatById(id) || { id, name: "Chat", kind: "group" };
   const t = currentTopic ? topicById(id, currentTopic) : null;
   setView("chat");
+  if (typeof renderTyping === "function") renderTyping();  // live.js: who is typing in this chat
   remember(id);
   recordVisit(id, "open");
   const icon = c.kind === "dm" || c.kind === "bot" ? chatAv(c, "s24") : `<span class="hash">${chatGlyph(c)}</span>`;
@@ -1452,8 +1453,8 @@ function chatRow(m, prev, cls = "", after = "") {
     `<button data-msgmenu="${m.id}" title="More actions">⋯</button>`;
   const target = m.reply_to && chatMessages.find((x) => x.id === m.reply_to);
   const before = m.reply_to
-    ? `<div class="reply-ref" data-jump="${m.reply_to}" title="Jump to the original message">↩ ${target
-      ? `<b>${esc(target.out ? "You" : target.sender.name)}</b> ${esc((target.text || target.media || "").slice(0, 90))}` : "a message"}</div>` : "";
+    ? `<div class="reply-ref" data-jump="${m.reply_to}" title="Jump to the original message">↩ replying to ${target
+      ? `<b>${esc(target.out ? "You" : target.sender.name)}</b>: ${esc((target.text || target.media || "").slice(0, 90))}` : "a message"}</div>` : "";
   return msgRow(m, prev, { actions, tag, before, cls, after });
 }
 
