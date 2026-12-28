@@ -71,7 +71,8 @@ parts of Slack that make a busy inbox manageable.
   it continues one of the open threads. Each message is judged once and cached; nothing leaves
   your Mac. Turn it on in Preferences (⌘,) → Threads, which also shows whether Ollama is
   running and can download the model.
-- Prefer Telegram's way? Turn threads off in Preferences (**⌘,**) to show replies inline again.
+- Prefer Telegram's way? Turn threads off in Preferences (**⌘,**) to show replies inline again, or
+  only in one group: right-click it in the sidebar → **Turn off threads here**.
 
 ### 💬 Direct messages kept apart from groups
 

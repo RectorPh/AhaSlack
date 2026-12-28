@@ -538,6 +538,7 @@ function openChatMenu(chatId, x, y, topicId = null) {
     ${state.mark_read_enabled && c.unread_count ? `<button class="mi" data-m="read">Mark as read<span class="k">Esc</span></button>` : ""}
     <button class="mi" data-m="needs">${chatInNeedsYou(chatId) ? "Remove from Needs you" : "📌 Add to Needs you"}</button>
     <button class="mi" data-m="star">${isStarred(chatId) ? "Remove from Starred" : "⭐ Star conversation"}</button>
+    ${uiPrefs.threads !== false && !isDmChat(chatId) ? `<button class="mi" data-m="threads">🧵 ${threadsOffIn(chatId) ? "Group replies into threads" : "Turn off threads here"}</button>` : ""}
     <button class="mi" data-m="summarize">✦ Summarize with manager</button>
     <div class="sep"></div>
     ${c.ignored ? `<button class="mi" data-m="unignore">Stop ignoring</button>`
@@ -570,6 +571,7 @@ $("#ctx-menu").addEventListener("click", async (e) => {
   else if (m === "read") markRead(id);
   else if (m === "star") toggleStar(id);
   else if (m === "needs") toggleNeedsChat(id);
+  else if (m === "threads") toggleChatThreads(id);
   else if (m === "topic-open") navigate({ view: "chat", chatId: id, topic: Number($("#ctx-menu").dataset.topic) });
   else if (m === "topic-needs") toggleNeedsTopic(id, Number($("#ctx-menu").dataset.topic));
   else if (m === "summarize") { if (view !== "chat" || currentChat !== id) navigate({ view: "chat", chatId: id }); setTimeout(summarizeChat, 50); }
@@ -2025,6 +2027,9 @@ function switcherCommands() {
   add(`${uiPrefs.calm ? "Leave" : "Enter"} Calm Space`, () => toggleCalm(), { icon: "☾", key: plainCombo("Mod+J"), keywords: "focus zen hide sidebar" });
   add("Check thread accuracy", () => openThreadCheck(), { icon: "🎯", keywords: "threads accuracy grouping rules label test" });
   add(`Threads: ${uiPrefs.threads === false ? "group replies into threads" : "show replies inline (Telegram style)"}`, () => pref("threads", uiPrefs.threads === false), { icon: "🧵", keywords: "threads replies grouping" });
+  if (view === "chat" && currentChat && uiPrefs.threads !== false && !isDmChat(currentChat)) {
+    add(`Threads in ${chatById(currentChat)?.name}: ${threadsOffIn(currentChat) ? "turn on" : "turn off (show replies inline)"}`, () => toggleChatThreads(currentChat), { icon: "🧵", keywords: "threads this group chat replies inline" });
+  }
   add(`Threads in DMs: ${uiPrefs.dmThreads === false ? "turn on" : "turn off (show DM replies inline)"}`, () => pref("dmThreads", uiPrefs.dmThreads === false), { icon: "🧵", keywords: "threads direct messages dm replies inline" });
   add(`Notifications: ${uiPrefs.notify === false ? "turn on" : "turn off"}`, () => pref("notify", uiPrefs.notify === false), { icon: "🔔", keywords: "notify alerts desktop" });
   if (typeof READ_MODES !== "undefined") for (const [k, l] of Object.entries(READ_MODES)) add(`Mark as read: ${l}`, () => pref("readMode", k), { icon: "✓", on: (uiPrefs.readMode || "leftoff") === k, keywords: "read unread reading" });

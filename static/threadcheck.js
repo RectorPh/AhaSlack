@@ -29,7 +29,7 @@ async function startCheck() {
   let prior = { labeled: [] };
   try { prior = await api("/api/thread-labels"); } catch { /* fine */ }
   const done = new Set(prior.labeled);
-  const groups = (state?.chats || []).filter((c) => c.kind === "group" && !c.muted && !c.ignored)
+  const groups = (state?.chats || []).filter((c) => c.kind === "group" && !c.muted && !c.ignored && !threadsOffIn(c.id))
     .sort((a, b) => b.last_ts - a.last_ts).slice(0, 12);
   const pools = Object.fromEntries(Object.keys(CHECK_KINDS).map((k) => [k, []]));
   const population = Object.fromEntries(Object.keys(CHECK_KINDS).map((k) => [k, 0]));

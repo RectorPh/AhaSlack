@@ -132,7 +132,7 @@ class Live:
             self.tiers[chat.id] = ("must", reasons or ["new message"])
 
         thread = self.inbox.track_thread(chat, msg | {"ts": m.date.timestamp()})  # threads you're in
-        if chat.kind == "group" and not msg.get("reply_to") and self.inbox.thread_ai():
+        if chat.kind == "group" and not msg.get("reply_to") and chat.id not in self.inbox.no_threads and self.inbox.thread_ai():
             asyncio.create_task(self._judge_live(chat))  # the local AI: does it continue an open thread?
 
         is_mention = chat.kind == "group" and not m.out and ("mention" in msg["flags"] or "reply_to_me" in msg["flags"])

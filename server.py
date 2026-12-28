@@ -115,6 +115,16 @@ class Inbox:
         return next((c for c in self.chats if c.id == chat_id), None)
 
     # ------------------------------------------------------------- threads you're in
+    @property
+    def no_threads(self) -> set[int]:
+        """Groups where the user turned threads off (replies show inline there)."""
+        return set(self.ui.get("noThreads") or [])
+
+    @property
+    def threadless(self) -> set[int]:
+        """Chats left out of the Threads view and its badge."""
+        return self.ignored | self.no_threads
+
     def thread_of(self, chat_id: int, m: dict) -> int | None:
         """Rule 1 (reply chains): the root of the thread a message replies into."""
         cand = m.get("thread_top") or m.get("reply_to")
@@ -130,11 +140,13 @@ class Inbox:
         if not (known or m["out"] or to_me):
             return None
         if unread is None:
-            unread = not m["out"] and chat.id not in self.ignored
+            unread = not m["out"] and chat.id not in self.threadless
         self.db.thread_touch(chat.id, root, reply=m, unread=unread, mine=m["out"], topic_id=m.get("topic_id"), ts=m.get("ts"))
         if not (known and known.get("root")):
             asyncio.create_task(self.fill_thread_roots(chat, [root]))
-        return {"key": f"{chat.id}:{root}", "root_id": root, "unread": self.db.thread_unread_count(self.ignored)}
+        if chat.id in self.no_threads:  # noted in case threads come back on, but no badge or sound
+            return None
+        return {"key": f"{chat.id}:{root}", "root_id": root, "unread": self.db.thread_unread_count(self.threadless)}
 
     async def fill_thread_roots(self, chat: tg.Chat, roots: list[int]) -> None:
         try:
@@ -183,7 +195,7 @@ class Inbox:
     def judge_threads(self, chat_id: int, msgs: list[dict]) -> None:
         """In the background: let the local AI place messages sent without Reply (once each)."""
         ai = self.thread_ai()
-        if not ai or chat_id in self._ai_busy or not self.live:
+        if not ai or chat_id in self.no_threads or chat_id in self._ai_busy or not self.live:
             return
         self._ai_busy.add(chat_id)
 
@@ -325,7 +337,7 @@ async def state():
         "snapshot_at": rep.get("generated_at"),
         "totals": rep.get("totals"),
         "mentions_unread": inbox.db.unread_count(inbox.ignored),
-        "threads_unread": inbox.db.thread_unread_count(inbox.ignored),
+        "threads_unread": inbox.db.thread_unread_count(inbox.threadless),
         "affinity": inbox.affinity(),
         "picks": inbox.db.picks(),
         "chats": (chats := sidebar(rep)),
@@ -987,7 +999,7 @@ async def chat_thread(chat_id: int, msg_id: int, topic: int | None = None):
 @app.get("/api/threads")
 async def threads(limit: int = 30, before: float | None = None, unread: bool = False):
     """Slack's Threads view: threads you're in, latest activity first."""
-    items, more = inbox.db.thread_list(limit=min(limit, 100), before=before, unread_only=unread, exclude_chats=inbox.ignored)
+    items, more = inbox.db.thread_list(limit=min(limit, 100), before=before, unread_only=unread, exclude_chats=inbox.threadless)
     missing: dict[int, list[int]] = {}
     for t in items:
         if not t["root"]:
@@ -997,7 +1009,7 @@ async def threads(limit: int = 30, before: float | None = None, unread: bool = F
         if c:
             await inbox.fill_thread_roots(c, roots)
     if missing:
-        items, more = inbox.db.thread_list(limit=min(limit, 100), before=before, unread_only=unread, exclude_chats=inbox.ignored)
+        items, more = inbox.db.thread_list(limit=min(limit, 100), before=before, unread_only=unread, exclude_chats=inbox.threadless)
     out = []
     for t in items:
         c = inbox.chat_by_id(t["chat_id"])
@@ -1005,7 +1017,7 @@ async def threads(limit: int = 30, before: float | None = None, unread: bool = F
             continue
         topic = inbox.topic(c.id, t["topic_id"]) if c.forum and t["topic_id"] else None
         out.append(t | {"chat": c.info(), "topic": topic and topic["title"]})
-    return {"items": out, "has_more": more, "unread": inbox.db.thread_unread_count(inbox.ignored)}
+    return {"items": out, "has_more": more, "unread": inbox.db.thread_unread_count(inbox.threadless)}
 
 
 @app.post("/api/threads/read")
@@ -1016,13 +1028,13 @@ async def threads_read(request: Request):
         inbox.db.thread_read(int(body["chat_id"]), int(body["root_id"]))
     else:
         inbox.db.thread_mark_unread(int(body["chat_id"]), int(body["root_id"]))
-    return {"ok": True, "unread": inbox.db.thread_unread_count(inbox.ignored)}
+    return {"ok": True, "unread": inbox.db.thread_unread_count(inbox.threadless)}
 
 
 @app.post("/api/threads/read-all")
 async def threads_read_all():
     """Mark every thread you're in as read (in the app; Telegram is untouched)."""
-    n = inbox.db.thread_read_all(inbox.ignored)
+    n = inbox.db.thread_read_all(inbox.threadless)
     return {"ok": True, "count": n, "unread": 0}
 
 

@@ -5,10 +5,25 @@
 // Reply links, guessed ones marked AUTO). The channel then shows only thread roots, with a
 // "N replies" bar under each, and the thread opens in the right pane with its own message box.
 
-// Threads in a chat: off everywhere (uiPrefs.threads), or off in DMs only (uiPrefs.dmThreads),
-// where people seldom use Reply and the guessed threads are often wrong.
+// Threads in a chat: off everywhere (uiPrefs.threads), off in DMs only (uiPrefs.dmThreads), where
+// people seldom use Reply and the guessed threads are often wrong, or off in single groups you pick
+// (uiPrefs.noThreads: [chatId, ...]), e.g. a small group that reads better as one conversation.
 const isDmChat = (id) => ["dm", "bot"].includes(chatById(id)?.kind);
-const threadsOn = (chatId = currentChat) => uiPrefs.threads !== false && !(uiPrefs.dmThreads === false && isDmChat(chatId));
+const threadsOffIn = (chatId) => (uiPrefs.noThreads || []).includes(chatId);
+const threadsOn = (chatId = currentChat) => uiPrefs.threads !== false && !(uiPrefs.dmThreads === false && isDmChat(chatId)) && !threadsOffIn(chatId);
+async function toggleChatThreads(chatId) {
+  const list = new Set(uiPrefs.noThreads || []);
+  const off = !list.has(chatId);
+  if (off) list.add(chatId); else list.delete(chatId);
+  uiPrefs.noThreads = [...list];
+  if (off && threadView?.chatId === chatId) { closeThread(); $("#pane").hidden = true; }
+  if (view === "chat" && currentChat === chatId) rerenderChat();
+  const name = `<b>${esc(chatById(chatId)?.name || "This chat")}</b>`;
+  toast(off ? `${name} shows replies inline, without threads` : `🧵 ${name} groups replies into threads`);
+  await saveUi();
+  loadState();  // the Threads badge leaves this chat out (or counts it again)
+  if (view === "threads") loadThreads();
+}
 const GUESSED = new Set(["burst", "answer", "ai"]);
 let threadView = null;  // the thread open in the pane: {chatId, rootId, root, replies, target, loading}
 
@@ -315,7 +330,7 @@ const _openChat = openChat;
 openChat = async function (id, opts = {}) {
   if (threadView && (threadView.chatId !== id)) { closeThread(); if ($("#pane").dataset.mode === "thread") $("#pane").hidden = true; }
   await _openChat(id, opts);
-  if (opts.thread && view === "chat" && currentChat === id) openThread(opts.thread);
+  if (opts.thread && !threadsOffIn(id) && view === "chat" && currentChat === id) openThread(opts.thread);
 };
 // A message you jumped to (mention, search, link) that sits inside a thread: open that thread.
 function focusInThread(msgId) {
