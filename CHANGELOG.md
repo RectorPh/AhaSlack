@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.2.0 — 2026-12-28
+
+Code finally looks like code, you can see who is typing, and a small group can read as one
+conversation instead of threads.
+
+### New
+
+- **Inline code and code blocks.** `code` and fenced blocks show in a monospace font, with the
+  language on top when the sender named one. Long lines scroll sideways, and hovering a block shows a
+  copy button. Backticks that a bot sent as plain characters are shown as code too.
+
+![The same three messages: plain text in 1.1.1, inline code and SQL and JSON blocks in 1.2.0](docs/screenshots/1.2.0/code.png)
+
+- **Who is typing.** "Marco Rossi is typing…" shows under the message box, live, in groups, topics and
+  DMs. It also says when someone is recording a voice message or sending a photo, video or file.
+
+![Marco Rossi is typing, under the message box](docs/screenshots/1.2.0/typing.png)
+
+- **Threads off for one group.** Right-click a group in the sidebar → **Turn off threads here** (or
+  `⌘K` → "threads" while the group is open). Its replies show inline, **Reply** uses the main message
+  box, and the group leaves the Threads view and its badge. Mentions and replies to you still notify.
+
+![The same group with threads on, and with threads off](docs/screenshots/1.2.0/threads-off.png)
+
+### Changed
+
+- **Inline replies always name both people.** Every reply shown in the channel has its sender's name and
+  "replying to **X**: …". Before, a reply right after the same person's message could hide the name.
+- **A language after the opening fence is sent as the language.** A first line like `sql` or `json` no
+  longer ends up inside the code. Any other first line stays part of the code.
+
+### Fixed
+
+- **Editing a message keeps its formatting.** The edit box used to start from plain text, so saving
+  removed code, bold and links. It now starts from the text as you would type it.
+
+### API
+
+- Messages carry `codes`: `[offset, length, language]` (UTF-16 units; `language` is `null` for inline
+  code). Your own formatted messages also carry `src`, their markdown source.
+- `GET /api/events` has a new `typing` event: `chat_id`, `peer`, `name`, `doing` (`null` when they stop)
+  and `topic_id`.
+
+### Notes
+
+- Running from the repo: `git pull`, **restart the server**, then reload AhaSlack with `⌘R`.
+- Using the installed desktop app: rebuild it (`npm run dmg` or `npm run install-app` in `electron/`),
+  because it carries its own copy of the code.
+- Mentions and Threads keep a saved copy of older messages, so code in those can still show as plain
+  text there. Open the message in its chat to see it formatted.
+- Bold, italic and strikethrough are not shown in messages yet.
+- The screenshots come from demo mode (`/?demo`, made-up people).
+
 ## 1.1.1 — 2026-12-28
 
 A bug-fix release: an open chat now looks the same while you talk as it does after a reload.
